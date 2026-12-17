@@ -12,7 +12,7 @@ import {
   pcSet,
   spellPc,
 } from './notes';
-import { chordToneNames, chordSymbol, parseChordSymbol, chordPcs, essentialDegrees, type Chord } from './chords';
+import { chordToneNames, chordSymbol, parseChordSymbol, chordPcs, essentialDegrees, conventionalRoot, type Chord } from './chords';
 import {
   scaleNotes,
   keySignature,
@@ -37,6 +37,7 @@ import {
   dropTwo,
   voiceLeadProgression,
   voicingCandidates,
+  closestCandidate,
 } from './voicings';
 import { recognizeChords, recognizeSymbol } from './recognize';
 import { mixInBorrowed, progressionChords, DEGREE_PRESETS, BORROWED_PRESETS } from './progressions';
@@ -130,6 +131,14 @@ describe('chords', () => {
     expect(chordSymbol(chord('Ebmaj7'))).toBe('Ebmaj7');
     expect(chordSymbol(chord('C6/9'))).toBe('C6/9');
     expect(chordSymbol(chord('Am'))).toBe('Am');
+  });
+
+  it('spells drill roots conventionally', () => {
+    expect(noteName(conventionalRoot(1, '7'))).toBe('Db');
+    expect(noteName(conventionalRoot(1, 'm7'))).toBe('C#');
+    expect(noteName(conventionalRoot(6, 'maj7'))).toBe('Gb');
+    expect(noteName(conventionalRoot(6, 'm7b5'))).toBe('F#');
+    expect(noteName(conventionalRoot(10, 'm7'))).toBe('Bb');
   });
 
   it('knows essential degrees', () => {
@@ -369,6 +378,13 @@ describe('voicings', () => {
         expect(checkVoicing(c, t, notes).complete, `${s} ${t} ${notes}`).toBe(true);
       }
     }
+  });
+
+  it('places the reference voicing where the player is', () => {
+    // F4 A4 held for Dm7 rootless A: reference should be F4 A4 C5 E5
+    expect(closestCandidate(Dm7, 'rootlessA', [65, 69])).toEqual([65, 69, 72, 76]);
+    expect(closestCandidate(Dm7, 'rootlessA', [53, 57])).toEqual([53, 57, 60, 64]);
+    expect(closestCandidate(Dm7, 'rootlessA', []).length).toBe(4);
   });
 
   it('lists candidates in range', () => {

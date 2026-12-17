@@ -319,3 +319,27 @@ export function fifthAbove(chord: Chord, root: number): number {
   const fifth = QUALITIES[chord.quality].tones.find((t) => t.endsWith('5')) ?? '5';
   return root + mod(degreePc(chord, fifth) - pcOf(chord.root), 12);
 }
+
+/**
+ * The realisation of a voicing that best matches what the player is holding:
+ * most notes already in place, then nearest in register. Used to place
+ * "missing note" outlines where the player's hand is.
+ */
+export function closestCandidate(chord: Chord, type: VoicingType, held: readonly number[]): number[] {
+  const candidates = voicingCandidates(chord, type, [36, 96]);
+  if (!candidates.length) return [];
+  if (!held.length) return generateVoicing(chord, type, 60);
+  const heldSet = new Set(held);
+  const center = centroid([...held]);
+  let best = candidates[0];
+  let bestScore = -Infinity;
+  for (const c of candidates) {
+    const matches = c.notes.filter((x) => heldSet.has(x)).length;
+    const score = matches * 100 - Math.abs(centroid(c.notes) - center);
+    if (score > bestScore) {
+      best = c;
+      bestScore = score;
+    }
+  }
+  return best.notes;
+}

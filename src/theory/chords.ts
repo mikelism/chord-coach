@@ -162,3 +162,18 @@ export function allowedPcs(chord: Chord): Set<PitchClass> {
 export function isSeventhQuality(quality: QualityId): boolean {
   return QUALITIES[quality].tones.length >= 4;
 }
+
+const MINORISH: QualityId[] = ['min', 'm7', 'm6', 'm9', 'mMaj7', 'm7b5', 'dim', 'dim7'];
+
+/**
+ * Conventional root spelling for a chord on a pitch class with no key context:
+ * major/dominant chords favour flats (Db7, Gbmaj7), minor and diminished
+ * chords favour the sharp roots that appear as ii/iii/vi/vii (C#m7, F#m7b5, G#dim7).
+ */
+export function conventionalRoot(pc: PitchClass, quality: QualityId): SpelledNote {
+  const flats = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
+  const minor = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'G#', 'A', 'Bb', 'B'];
+  const name = (MINORISH.includes(quality) ? minor : flats)[mod(pc, 12)];
+  const parsed = parseNotePrefix(name)!;
+  return parsed.note;
+}
