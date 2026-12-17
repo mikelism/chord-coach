@@ -7,6 +7,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '../state/AppContext';
 import { useActiveNotes } from '../input/hooks';
+import { Icon } from '../components/Icon';
 import { KeyboardDock } from '../components/KeyboardDock';
 import type { Fill, Outline } from '../components/Keyboard';
 import { type Chord, chordToneNames } from '../theory/chords';
@@ -296,7 +297,7 @@ export function ProgressionTrainer({ variant }: Props) {
     if (active.length) {
       const center = active.reduce((a, b) => a + b, 0) / active.length;
       for (const pc of check.missingPcs) {
-        let best = 60;
+        let best = 36 + pc;
         for (let m = 36; m <= 96; m++) if (midiPc(m) === pc && Math.abs(m - center) < Math.abs(best - center)) best = m;
         o[best] = 'missing';
       }
@@ -350,6 +351,7 @@ export function ProgressionTrainer({ variant }: Props) {
                 <div
                   key={i}
                   role="listitem"
+                  aria-current={i === idx && !roundDone ? 'step' : undefined}
                   className={`chord-card ${i === idx && !roundDone ? 'chord-card-current' : ''} chord-card-${r?.status ?? 'pending'}`}
                 >
                   <span className="roman">{formatRoman(effective[i])}</span>
@@ -375,7 +377,7 @@ export function ProgressionTrainer({ variant }: Props) {
           <p className={`feedback feedback-${feedback.tone}`} role="status" aria-live="polite">
             {feedback.text}
           </p>
-          {lastSolved && lastSolvedIndex > 0 && (
+          {lastSolved && lastSolvedIndex > 0 && lastSolvedIndex < chords.length && (
             <div className="vl-feedback">
               <span>
                 {t('prog.movement', {
@@ -401,7 +403,8 @@ export function ProgressionTrainer({ variant }: Props) {
             </div>
           )}
           <div className="row">
-            <button type="button" className="btn" onClick={playDemo}>
+            <button type="button" className="btn" onClick={playDemo} disabled={!chords.length}>
+              <Icon name="play" />
               {t('prog.playDemo')}
             </button>
             <button type="button" className="btn" onClick={resetRound}>
@@ -411,8 +414,8 @@ export function ProgressionTrainer({ variant }: Props) {
               <button type="button" className="btn btn-primary" onClick={stop}>
                 {t('common.stop')}
               </button>
-            ) : (
-              <button type="button" className="btn btn-primary" onClick={start} disabled={!ps.metronome && !ps.inTempo}>
+            ) : (ps.metronome || ps.inTempo) && (
+              <button type="button" className="btn btn-primary" onClick={start} disabled={!chords.length}>
                 {t('common.start')}
               </button>
             )}
@@ -422,8 +425,8 @@ export function ProgressionTrainer({ variant }: Props) {
           </div>
         </section>
 
-        <section className="panel">
-          <h2 className="panel-title">{t('prog.settings')}</h2>
+        <section className="panel setup">
+          <h2 className="panel-title"><Icon name="settings" /> {t('prog.settings')}</h2>
           <label className="field">
             <span className="field-label">{t('prog.progression')}</span>
             <select value={ps.source} onChange={(e) => set({ source: e.target.value })}>
@@ -542,8 +545,8 @@ export function ProgressionTrainer({ variant }: Props) {
         </section>
 
         {variant === 'borrowed' && (
-          <section className="panel">
-            <h2 className="panel-title">{t('borrowed.tableTitle', { key: keyLabel({ tonic: key.tonic, mode: 'major' }, t) })}</h2>
+          <details className="panel reference">
+            <summary>{t('borrowed.tableTitle', { key: keyLabel({ tonic: key.tonic, mode: 'major' }, t) })}</summary>
             <table className="stats">
               <tbody>
                 {BORROWED_CHORDS.map((b) => {
@@ -564,7 +567,7 @@ export function ProgressionTrainer({ variant }: Props) {
               </tbody>
             </table>
             <p className="hint">{t('borrowed.explain')}</p>
-          </section>
+          </details>
         )}
       </div>
       <KeyboardDock fills={fills} outlines={outlines} />
@@ -575,4 +578,3 @@ export function ProgressionTrainer({ variant }: Props) {
 function clamp(v: number, lo: number, hi: number): number {
   return Math.min(hi, Math.max(lo, v));
 }
-

@@ -37,6 +37,7 @@ export interface Settings {
   preset: PresetId;
   monitor: boolean;
   volume: number;
+  inputMode: 'computer' | 'midi';
   midiInput: string;
   midiAuto: boolean;
   latch: boolean;
@@ -70,9 +71,11 @@ export const DEFAULT_SETTINGS: Settings = {
   preset: 'ep',
   monitor: true,
   volume: 0.8,
+  inputMode: 'computer',
   midiInput: 'all',
   midiAuto: false,
-  latch: true,
+  // Let touch players use several fingers without latching each note.
+  latch: typeof window === 'undefined' || !window.matchMedia?.('(pointer: coarse)').matches,
   showNames: true,
   computerBase: 60,
   drill: {

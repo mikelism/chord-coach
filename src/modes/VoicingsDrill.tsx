@@ -6,6 +6,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '../state/AppContext';
 import { useActiveNotes } from '../input/hooks';
+import { Icon } from '../components/Icon';
 import { KeyboardDock } from '../components/KeyboardDock';
 import type { Fill, Outline } from '../components/Keyboard';
 import { type Chord, type QualityId, QUALITIES, conventionalRoot, chordTones } from '../theory/chords';
@@ -188,7 +189,7 @@ export function VoicingsDrill() {
     const name = chordName(chord);
     const vname = voicingLabel(step.type, t);
     const targetNotes = ['close', 'drop2'].includes(step.type) ? joinNotes(chordTones(chord)) : joinNotes(voicingNotes(chord, step.type));
-    if (solved) return { tone: 'good', text: t('drill.correct', { time: formatMs(solved.ms) }) };
+    if (solved) return { tone: 'good', text: t('drill.correct', { time: formatMs(solved.ms, settings.lang) }) };
     if (!armed) return { tone: 'neutral', text: t('drill.release') };
     switch (check.issue) {
       case 'empty':
@@ -249,27 +250,33 @@ export function VoicingsDrill() {
   return (
     <div className="mode">
       <div className="mode-body">
-        <section className="panel panel-main">
+        <section className="panel panel-main drill">
           {chord && step ? (
             <>
+              <div className="drill-header">
+                <span>{t('drill.step', { n: (index % steps.length) + 1, total: steps.length })}</span>
+                <span className="detected muted">
+                  {t('common.detected')} <strong>{detected ? prettify(detected) : '–'}</strong>
+                </span>
+              </div>
+              <progress value={(index % steps.length) + 1} max={steps.length} aria-label={t('mode.voicings')} />
               <div className="target">
                 <div className="target-chord">{chordName(chord)}</div>
                 <div className="target-type">
                   {voicingLabel(step.type, t)}
                   <span className="formula">{degreeFormula(step.quality, step.type)}</span>
                 </div>
-                <div className="target-progress muted">
-                  {t('drill.step', { n: (index % steps.length) + 1, total: steps.length })}
-                </div>
               </div>
               <p className={`feedback feedback-${feedback.tone}`} role="status" aria-live="polite">
                 {feedback.text}
               </p>
               <div className="row">
-                <button type="button" className="btn" onClick={hear}>
+                <button type="button" className="btn btn-primary" onClick={hear}>
+                  <Icon name="play" />
                   {t('common.listen')}
                 </button>
-                <button type="button" className="btn" onClick={skip}>
+                <button type="button" className="btn" disabled={!!solved} onClick={skip}>
+                  <Icon name="skip" />
                   {t('drill.skip')}
                 </button>
                 <label className="toggle">
@@ -280,9 +287,6 @@ export function VoicingsDrill() {
                   />
                   <span>{t('drill.showAnswer')}</span>
                 </label>
-                <span className="detected muted">
-                  {t('common.detected')}: <strong>{detected ? prettify(detected) : '–'}</strong>
-                </span>
               </div>
             </>
           ) : (
@@ -290,8 +294,8 @@ export function VoicingsDrill() {
           )}
         </section>
 
-        <section className="panel">
-          <h2 className="panel-title">{t('drill.settings')}</h2>
+        <section className="panel setup">
+          <h2 className="panel-title"><Icon name="settings" /> {t('drill.settings')}</h2>
           <div className="field">
             <span className="field-label">{t('drill.qualities')}</span>
             <div className="chips">
@@ -347,19 +351,19 @@ export function VoicingsDrill() {
               ))}
             </select>
           </label>
-          <p className="hint">{t('drill.note')}</p>
+          <details className="guide">
+            <summary>{t('drill.guide')}</summary>
+            <p className="hint">{t('drill.note')}</p>
+          </details>
         </section>
 
-        <section className="panel">
-          <h2 className="panel-title">{t('stats.title')}</h2>
-          <p className="muted small">
-            {t('stats.summary', {
-              solved: totals.solved,
-              attempts: totals.attempts,
-              pct: totals.attempts ? Math.round((totals.clean / totals.attempts) * 100) : 0,
-              time: totals.solved ? formatMs(totals.avgMs) : '–',
-            })}
-          </p>
+        <details className="panel drill-stats">
+          <summary>
+            <strong>{t('stats.title')}</strong>
+            <span>{t('stats.solved')} <b>{totals.solved} / {totals.attempts}</b></span>
+            <span>{t('stats.clean')} <b>{totals.attempts ? Math.round(totals.clean / totals.attempts * 100) + '%' : '–'}</b></span>
+            <span>{t('stats.time')} <b>{totals.solved ? formatMs(totals.avgMs, settings.lang) : '–'}</b></span>
+          </summary>
           {statRows.length ? (
             <table className="stats">
               <thead>
@@ -380,7 +384,7 @@ export function VoicingsDrill() {
                     <td>
                       <RateBar value={r.clean / r.attempts} />
                     </td>
-                    <td>{r.solved ? formatMs(r.totalMs / r.solved) : '–'}</td>
+                    <td>{r.solved ? formatMs(r.totalMs / r.solved, settings.lang) : '–'}</td>
                   </tr>
                 ))}
               </tbody>
@@ -397,7 +401,7 @@ export function VoicingsDrill() {
           >
             {t('stats.reset')}
           </button>
-        </section>
+        </details>
       </div>
       <KeyboardDock fills={fills} outlines={outlines} />
     </div>

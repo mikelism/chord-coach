@@ -4,7 +4,7 @@ import { noteBus } from '../input/noteBus';
 import { useActiveNotes } from '../input/hooks';
 import { useApp } from '../state/AppContext';
 import { midiPc } from '../theory/notes';
-import { KEY_OFFSETS } from '../input/computerKeyboard';
+import { computerLabels, MIN_BASE, MAX_BASE, KEY_OFFSETS } from '../input/computerKeyboard';
 
 export const KB_LOW = 36; // C2
 export const KB_HIGH = 96; // C7 (61 keys)
@@ -46,6 +46,8 @@ export function KeyboardDock({ fills, outlines, dots }: Props) {
 
   const maxOffset = Math.max(...Object.values(KEY_OFFSETS));
   const base = settings.computerBase;
+  const computer = settings.inputMode === 'computer';
+  const shortcuts = computer ? computerLabels(base, settings.lang) : undefined;
   const octaveName = `C${Math.floor(base / 12) - 1}`;
 
   return (
@@ -62,40 +64,41 @@ export function KeyboardDock({ fills, outlines, dots }: Props) {
         <button type="button" className="btn btn-small" onClick={() => noteBus.clear()}>
           {t('keyboard.clear')}
         </button>
-        <span className="dock-hint">
-          {t('keyboard.computerHint', { octave: octaveName })}
-        </span>
         <span className="dock-spacer" />
-        <span className="dock-octave">
-          <button
-            type="button"
-            className="btn btn-small"
-            aria-label={t('keyboard.octaveDown')}
-            onClick={() => update({ computerBase: Math.max(24, base - 12) })}
-          >
-            −
-          </button>
-          <span>{octaveName}</span>
-          <button
-            type="button"
-            className="btn btn-small"
-            aria-label={t('keyboard.octaveUp')}
-            onClick={() => update({ computerBase: Math.min(84, base + 12) })}
-          >
-            +
-          </button>
-        </span>
-        {noteBus.isPedalDown() && <span className="pill pill-accent">{t('keyboard.pedal')}</span>}
+        {computer ? (
+          <>
+            <span className={`dock-hint ${noteBus.isPedalDown() ? 'good-text' : ''}`}>
+              <kbd>{t('keyboard.space')}</kbd> {t('keyboard.pedal')}
+            </span>
+            <span className="dock-octave">
+              {t('keyboard.octave')}
+              <button type="button" className="btn btn-small" disabled={base <= MIN_BASE}
+                aria-label={t('keyboard.octaveDown')} onClick={() => update({ computerBase: base - 12 })}>
+                Z −
+              </button>
+              <strong>{octaveName}</strong>
+              <button type="button" className="btn btn-small" disabled={base >= MAX_BASE}
+                aria-label={t('keyboard.octaveUp')} onClick={() => update({ computerBase: base + 12 })}>
+                X +
+              </button>
+            </span>
+          </>
+        ) : (
+          <>
+            <span className="muted">{t('keyboard.touch')}</span>
+            {noteBus.isPedalDown() && <span className="good-text">{t('keyboard.pedal')}</span>}
+          </>
+        )}
       </div>
       <Keyboard
-        low={KB_LOW}
-        high={KB_HIGH}
+        low={computer ? Math.min(base, KB_LOW) : KB_LOW}
+        high={computer ? Math.max(base + maxOffset, KB_HIGH) : KB_HIGH}
         active={active}
         fills={fills}
         outlines={outlines}
         dots={dots}
         labels={labels}
-        computerRange={[base, base + maxOffset]}
+        shortcuts={shortcuts}
         onPress={onPress}
         onRelease={onRelease}
         ariaLabel={t('keyboard.title')}

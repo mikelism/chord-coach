@@ -49,9 +49,14 @@ function sigLabel(count: number): string {
 }
 
 export function CircleMode() {
-  const { key, setKey, t, chordName, update, updateSection } = useApp();
+  const { key, setKey: updateKey, t, chordName, update, updateSection } = useApp();
   const [sevenths, setSevenths] = useState(true);
   const [shown, setShown] = useState<Chord | null>(null);
+
+  const setKey = (next: Key) => {
+    setShown(null);
+    updateKey(next);
+  };
 
   const selectedIndex = useMemo(() => {
     const list = key.mode === 'major' ? CIRCLE_MAJOR : CIRCLE_MINOR;
@@ -124,9 +129,10 @@ export function CircleMode() {
                     className={`wedge wedge-major ${selMajor ? 'wedge-selected' : ''} ${
                       Math.abs(i - selectedIndex) % 11 <= 1 && key.mode === 'major' && !selMajor ? 'wedge-near' : ''
                     }`}
-                    onClick={() => {
-                      setShown(null);
-                      setKey(majorKey);
+                    onClick={() => setKey(majorKey)}
+                    tabIndex={0}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') setKey(majorKey);
                     }}
                     role="button"
                     aria-label={keyLabel(majorKey, t)}
@@ -135,9 +141,10 @@ export function CircleMode() {
                   <path
                     d={wedge(R_IN, R_MID, a1, a2)}
                     className={`wedge wedge-minor ${selMinor ? 'wedge-selected' : ''}`}
-                    onClick={() => {
-                      setShown(null);
-                      setKey(minorKey);
+                    onClick={() => setKey(minorKey)}
+                    tabIndex={0}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') setKey(minorKey);
                     }}
                     role="button"
                     aria-label={keyLabel(minorKey, t)}
@@ -201,7 +208,7 @@ export function CircleMode() {
             <h3 className="sub-title">{t('circle.diatonic')}</h3>
             <span className="dock-spacer" />
             <label className="toggle">
-              <input type="checkbox" checked={sevenths} onChange={(e) => setSevenths(e.target.checked)} />
+              <input type="checkbox" checked={sevenths} onChange={(e) => { setShown(null); setSevenths(e.target.checked); }} />
               <span>{t('common.sevenths')}</span>
             </label>
           </div>

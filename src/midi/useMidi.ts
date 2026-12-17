@@ -6,7 +6,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { noteBus } from '../input/noteBus';
 import { parseMidiMessage } from './parse';
 
-export type MidiStatus = 'unsupported' | 'idle' | 'pending' | 'ready' | 'denied';
+export type MidiStatus = 'unsupported' | 'idle' | 'pending' | 'ready' | 'denied' | 'failed' | 'empty';
 
 export interface MidiDevice {
   id: string;
@@ -39,6 +39,7 @@ export function useMidi(selectedId: string, autoConnect: boolean, onConnected?: 
   const [error, setError] = useState<string | null>(null);
   const [lastActivity, setLastActivity] = useState(0);
   const accessRef = useRef<MIDIAccess | null>(null);
+  const request = useRef(0);
   const selectedRef = useRef(selectedId);
   selectedRef.current = selectedId;
   const activityRef = useRef(0);
@@ -78,7 +79,7 @@ export function useMidi(selectedId: string, autoConnect: boolean, onConnected?: 
     const list: MidiDevice[] = [];
     access.inputs.forEach((input) => {
       if (input.state !== 'connected') return;
-      list.push({ id: input.id, name: input.name ?? 'MIDI input', manufacturer: input.manufacturer ?? '' });
+      list.push({ id: input.id, name: input.name || 'MIDI', manufacturer: input.manufacturer ?? '' });
       // Assigning onmidimessage implicitly opens the port.
       input.onmidimessage = handleMessage;
     });
@@ -87,11 +88,13 @@ export function useMidi(selectedId: string, autoConnect: boolean, onConnected?: 
 
   const connect = useCallback(() => {
     if (!isMidiSupported()) return;
+    const id = ++request.current;
     setStatus('pending');
     setError(null);
     navigator
       .requestMIDIAccess({ sysex: false })
       .then((access) => {
+        if (id !== request.current) return;
         accessRef.current = access;
         access.onstatechange = (ev) => {
           const port = (ev as MIDIConnectionEvent).port;
@@ -107,7 +110,11 @@ export function useMidi(selectedId: string, autoConnect: boolean, onConnected?: 
         onConnected?.();
       })
       .catch((err: unknown) => {
-        setStatus('denied');
+        if (id !== request.current) return;
+        const name = err && typeof err === 'object' && 'name' in err ? err.name : undefined;
+        if (name === 'NotFoundError') setStatus('empty');
+        else if (name === 'NotAllowedError' || name === 'SecurityError') setStatus('denied');
+        else setStatus('failed');
         setError(err instanceof Error ? err.message : String(err));
       });
   }, [refresh, onConnected]);
@@ -121,10 +128,12 @@ export function useMidi(selectedId: string, autoConnect: boolean, onConnected?: 
   // Selecting another device: drop notes held on the previous one.
   useEffect(() => {
     noteBus.releaseSource('midi');
+    noteBus.setPedal(false);
   }, [selectedId]);
 
   useEffect(
     () => () => {
+      request.current++;
       const access = accessRef.current;
       if (!access) return;
       access.onstatechange = null;
