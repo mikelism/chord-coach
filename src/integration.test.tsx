@@ -75,6 +75,11 @@ describe('progressions', () => {
     renderApp({ mode: 'progressions', lang: 'no' });
     expect(status()).toContain('Spill ii7: Dm7');
 
+    play(60);
+    expect(document.querySelector('[data-midi="65"].outline-missing')).toBeTruthy();
+    expect(document.querySelector('[data-midi="60"].outline-missing')).toBeNull();
+    release(60);
+
     play(65, 69, 72, 76); // Dm7: F A C E
     await waitFor(() => expect(status()).toContain('Spill V7: G7'));
 
@@ -127,8 +132,50 @@ describe('computer keyboard and sustain', () => {
 
   it('switches the UI language', () => {
     renderApp({ mode: 'voicings', lang: 'no' });
+    expect(document.documentElement.lang).toBe('nb');
     expect(screen.getByText('Akkordtyper')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'EN' }));
     expect(screen.getByText('Chord qualities')).toBeTruthy();
+    expect(document.documentElement.lang).toBe('en');
+    fireEvent.click(screen.getByRole('button', { name: 'NO' }));
+    expect(document.documentElement.lang).toBe('nb');
+  });
+});
+
+describe('practice transitions and stats', () => {
+  it('clears latched keys, sustained notes and the pedal across navigation paths', () => {
+    renderApp();
+    act(() => {
+      noteBus.noteOn(65, 90, 'screen');
+      noteBus.setPedal(true);
+      noteBus.noteOn(61, 90, 'computer');
+      noteBus.noteOff(61);
+    });
+    expect(status()).toContain('Du spilte');
+    fireEvent.click(screen.getByRole('button', { name: 'Progresjoner' }));
+    expect(noteBus.getActive()).toEqual([]);
+    expect(noteBus.isPedalDown()).toBe(false);
+    expect(status()).toContain('Spill ii7');
+    play(61);
+    fireEvent.click(screen.getByRole('button', { name: /Toneart/ }));
+    expect(noteBus.getActive()).toEqual([]);
+    play(61);
+    fireEvent.click(screen.getByRole('button', { name: /Øv ii-V-I/ }));
+    expect(noteBus.getActive()).toEqual([]);
+  });
+
+  it('separates solved attempts, clean attempts and average solve time in both languages', () => {
+    const stats = { attempts: 4, clean: 2, solved: 3, totalMs: 7500, bestMs: 2000 };
+    localStorage.setItem('chord-coach:stats', JSON.stringify({ drill: { 'Cmaj7|rootlessA': stats } }));
+    renderApp({ lang: 'en' });
+    expect(document.documentElement.lang).toBe('en');
+    const summary = document.querySelector('.drill-stats summary')!;
+    expect(summary.textContent).toContain('Solved 3 / 4');
+    expect(summary.textContent).toContain('Error-free attempts 50%');
+    expect(summary.textContent).toContain('Avg. time to solve 2.5 s');
+    fireEvent.click(screen.getByRole('button', { name: 'NO' }));
+    expect(summary.textContent).toContain('Løst 3 / 4');
+    expect(summary.textContent).toContain('Feilfrie forsøk 50%');
+    expect(summary.textContent).toContain('Snittid per løsning 2,5 s');
   });
 });

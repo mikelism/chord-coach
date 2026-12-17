@@ -17,8 +17,7 @@ export interface KeyboardProps {
   outlines?: Readonly<Record<number, Outline>>;
   dots?: Readonly<Record<number, Dot>>;
   labels?: Readonly<Record<number, string>>;
-  /** bracket under the keys covered by the computer keyboard */
-  computerRange?: [number, number];
+  shortcuts?: Readonly<Record<number, string>>;
   onPress: (midi: number, velocity: number) => void;
   onRelease: (midi: number) => void;
   ariaLabel: string;
@@ -59,7 +58,7 @@ function KeyboardImpl({
   outlines = {},
   dots = {},
   labels = {},
-  computerRange,
+  shortcuts = {},
   onPress,
   onRelease,
   ariaLabel,
@@ -108,6 +107,7 @@ function KeyboardImpl({
     const fill = fills[k.midi] ?? (activeSet.has(k.midi) ? 'held' : undefined);
     const outline = outlines[k.midi];
     const dot = dots[k.midi];
+    const shortcut = shortcuts[k.midi];
     const label = labels[k.midi];
     const cls = ['key', k.black ? 'key-black' : 'key-white', fill ? `fill-${fill}` : '', outline ? `outline-${outline}` : '']
       .filter(Boolean)
@@ -116,12 +116,18 @@ function KeyboardImpl({
     return (
       <g key={k.midi}>
         <rect data-midi={k.midi} className={cls} x={k.x + 0.5} y={0} width={k.w - 1} height={k.h} rx={k.black ? 2.5 : 3.5} />
-        {dot && <circle className={`dot dot-${dot}`} cx={cx} cy={k.h - (k.black ? 12 : 16)} r={k.black ? 3.2 : 4} pointerEvents="none" />}
+        {shortcut && (
+          <text className={`shortcut ${k.black ? 'on-black' : ''} ${fill ? 'on-fill' : ''}`}
+            x={cx} y={k.h - 8} textAnchor="middle" pointerEvents="none">
+            {shortcut}
+          </text>
+        )}
+        {dot && <circle className={`dot dot-${dot}`} cx={cx} cy={k.h - (shortcut ? 24 : 12)} r={k.black ? 3.2 : 4} pointerEvents="none" />}
         {label && (
           <text
             className={`key-label ${k.black ? 'on-black' : ''} ${fill ? 'on-fill' : ''}`}
             x={cx}
-            y={k.h - (k.black ? 24 : dot ? 28 : 10)}
+            y={k.h - (shortcut ? (dot ? 34 : 25) : dot ? 24 : 10)}
             textAnchor="middle"
             pointerEvents="none"
           >
@@ -133,16 +139,13 @@ function KeyboardImpl({
   };
 
   const cBrackets = keys.filter((k) => midiPc(k.midi) === 0);
-  const rangeGeom = computerRange
-    ? keys.filter((k) => !k.black && k.midi >= computerRange[0] && k.midi <= computerRange[1])
-    : [];
 
   return (
     <svg
       ref={svgRef}
       className="keyboard"
       viewBox={`0 -2 ${width} ${WHITE_H + 16}`}
-      preserveAspectRatio="xMidYMin meet"
+      preserveAspectRatio="none"
       role="group"
       aria-label={ariaLabel}
       onPointerDown={handleDown}
@@ -151,6 +154,20 @@ function KeyboardImpl({
       onPointerCancel={handleUp}
       onContextMenu={(e) => e.preventDefault()}
     >
+      <defs>
+        <linearGradient id="ivory" x2="0" y2="1">
+          <stop stopColor="#bdbdb9" />
+          <stop offset=".09" stopColor="#e8e6e0" />
+          <stop offset=".94" stopColor="#fffef8" />
+          <stop offset=".96" stopColor="#cccac5" />
+        </linearGradient>
+        <linearGradient id="ebony" x2="0" y2="1">
+          <stop stopColor="#090a0c" />
+          <stop offset=".87" stopColor="#25292e" />
+          <stop offset=".9" stopColor="#43464b" />
+          <stop offset="1" stopColor="#0a0b0d" />
+        </linearGradient>
+      </defs>
       {keys.filter((k) => !k.black).map(renderKey)}
       {keys.filter((k) => k.black).map(renderKey)}
       {cBrackets.map((k) => (
@@ -158,17 +175,6 @@ function KeyboardImpl({
           C{Math.floor(k.midi / 12) - 1}
         </text>
       ))}
-      {rangeGeom.length > 0 && (
-        <rect
-          className="computer-range"
-          x={rangeGeom[0].x + 2}
-          y={WHITE_H + 2}
-          width={rangeGeom[rangeGeom.length - 1].x + WHITE_W - rangeGeom[0].x - 4}
-          height={3}
-          rx={1.5}
-          pointerEvents="none"
-        />
-      )}
     </svg>
   );
 }

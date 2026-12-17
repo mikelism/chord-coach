@@ -35,6 +35,7 @@ export function listJoin(items: string[], t: T): string {
   return `${items.slice(0, -1).join(', ')} ${t('common.and')} ${items[items.length - 1]}`;
 }
 
-export function formatMs(ms: number): string {
-  return `${(ms / 1000).toFixed(1)} s`;
+export function formatMs(ms: number, lang: 'no' | 'en' = 'en'): string {
+  const seconds = (ms / 1000).toFixed(1);
+  return `${lang === 'no' ? seconds.replace('.', ',') : seconds} s`;
 }

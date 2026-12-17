@@ -19,7 +19,7 @@ export const DEGREE_PRESETS: ProgressionPreset[] = [
   { id: 'vi-IV-I-V', numerals: 'vi IV I V', label: 'vi-IV-I-V' },
   { id: 'I-V-vi-IV', numerals: 'I V vi IV', label: 'I-V-vi-IV' },
   { id: 'iii-vi-ii-V-I', numerals: 'iii7 vi7 ii7 V7 Imaj7', label: 'iii-vi-ii-V-I' },
-  { id: 'minor-ii-V-i', numerals: 'ii\u00F87 V7 i6', label: 'ii\u00F8-V-i (moll)' },
+  { id: 'minor-ii-V-i', numerals: 'ii\u00F87 V7 i6', label: 'ii\u00F8-V-i' },
 ];
 
 export const BORROWED_PRESETS: ProgressionPreset[] = [

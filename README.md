@@ -8,8 +8,10 @@ Vite + React + TypeScript. No backend and no API keys: everything runs in the br
 
 **Input**
 
+Choose **Computer keyboard** or **MIDI keyboard** in the top toolbar. The choice is saved locally. Computer mode starts immediately and labels the corresponding piano keys. MIDI mode turns off computer shortcuts and shows the connection controls. Mouse and touch work in both modes. Switching modes releases all notes and sustain.
+
 - Web MIDI with a device picker ("all inputs" or one device), hot-plug (devices appear and disappear live; notes from an unplugged device are released), note-on/off with velocity and the sustain pedal (CC64).
-- On-screen 61-key keyboard (C2 to C7) for mouse, pen and multi-touch, with glissando and velocity from how far down the key you press. "Latch" mode lets a mouse build chords one click at a time.
+- On-screen keyboard (61 keys from C2 to C7, extended when an octave shift moves shortcuts outside that range) for mouse, pen and multi-touch, with glissando and velocity from how far down the key you press. "Latch" mode lets a mouse build chords one click at a time.
 - Computer keyboard on physical key positions, so it works on Norwegian and English layouts alike: `A S D F G H J K L Ø Æ` = white keys, `W E T Y U O P` = black keys, `Z`/`X` = octave down/up, `Space` = sustain pedal.
 - Held notes are shown live on the keyboard, with optional note names spelled in the current key.
 
@@ -53,11 +55,11 @@ Web MIDI only works on `https://` or `localhost`. Audio starts after your first 
 
 The whole app works without MIDI:
 
-- Turn on **Lås toner / Latch notes** (default) and click keys on the on-screen keyboard to build a chord; click again to release a note, or press **Slipp alle / Release all**.
-- On a tablet, play chords with several fingers (latch can be turned off).
+- Turn on **Lås toner / Latch notes** (on by default with a mouse) and click keys on the on-screen keyboard to build a chord; click again to release a note, or press **Slipp alle / Release all**.
+- On a tablet, play chords with several fingers. Coarse-pointer devices start with latch off and computer input selected, so you can play the on-screen piano without connecting hardware.
 - Use the computer keyboard (`A`...`Æ`, `W E T Y U O P`, `Z`/`X` for octaves, `Space` for sustain).
 
-Automated tests cover the same paths: `src/integration.test.tsx` drives the app through the shared note bus exactly like MIDI input does.
+Automated tests mock Web MIDI access, device changes and permission errors in `src/inputSelector.test.tsx`. In addition, `src/integration.test.tsx` drives the app through the shared note bus exactly like MIDI input does.
 
 ## Project structure
 

@@ -1,9 +1,10 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import { useApp } from './state/AppContext';
 import { noteBus } from './input/noteBus';
 import { installComputerKeyboard } from './input/computerKeyboard';
 import { synth, PRESETS, type PresetId } from './audio/synth';
-import { useMidi, ALL_INPUTS } from './midi/useMidi';
+import { InputSelector } from './components/InputSelector';
+import { Icon } from './components/Icon';
 import type { ModeId } from './state/settings';
 import { keyLabel } from './lib/format';
 import { VoicingsDrill } from './modes/VoicingsDrill';
@@ -15,6 +16,16 @@ const MODES: ModeId[] = ['voicings', 'circle', 'progressions', 'borrowed', 'solo
 
 export function App() {
   const { settings, update, t, key } = useApp();
+
+  useEffect(() => {
+    document.documentElement.lang = settings.lang === 'no' ? 'nb' : 'en';
+  }, [settings.lang]);
+
+  // Release latched, held and sustained notes before the new exercise paints.
+  useLayoutEffect(() => () => {
+    noteBus.setPedal(false);
+    noteBus.clear();
+  }, [settings.mode, settings.inputMode]);
 
   // Keep the synth in step with settings.
   useEffect(() => {
@@ -46,14 +57,13 @@ export function App() {
   // Computer keyboard.
   const baseRef = useRef(settings.computerBase);
   baseRef.current = settings.computerBase;
-  useEffect(
-    () =>
-      installComputerKeyboard({
-        getBase: () => baseRef.current,
-        setBase: (b) => update({ computerBase: b }),
-      }),
-    [update],
-  );
+  useEffect(() => {
+    if (settings.inputMode !== 'computer') return;
+    return installComputerKeyboard({
+      getBase: () => baseRef.current,
+      setBase: (b) => update({ computerBase: b }),
+    });
+  }, [settings.inputMode, settings.mode, update]);
 
   // Browsers only allow audio after a gesture: unlock on the first one.
   useEffect(() => {
@@ -66,17 +76,11 @@ export function App() {
     };
   }, []);
 
-  const midi = useMidi(settings.midiInput, settings.midiAuto, () => {
-    if (!settings.midiAuto) update({ midiAuto: true });
-  });
-
   return (
     <div className="app">
       <header className="topbar">
         <div className="brand">
-          <span className="brand-mark" aria-hidden="true">
-            ♪
-          </span>
+          <img src="/favicon.svg" alt="" width="32" height="32" />
           <span className="brand-name">Chord Coach</span>
         </div>
         <nav className="tabs" aria-label={t('nav.modes')}>
@@ -88,7 +92,7 @@ export function App() {
               aria-current={settings.mode === m ? 'page' : undefined}
               onClick={() => update({ mode: m })}
             >
-              {t(`mode.${m}`)}
+              <Icon name={m} /> {t(`mode.${m}`)}
             </button>
           ))}
         </nav>
@@ -118,38 +122,7 @@ export function App() {
       </header>
 
       <div className="iobar">
-        <div className="io-group">
-          <span
-            key={midi.lastActivity}
-            className={`led ${midi.status === 'ready' ? 'led-ready' : ''} ${midi.lastActivity ? 'led-flash' : ''}`}
-            aria-hidden="true"
-          />
-          {midi.status === 'unsupported' && <span className="muted">{t('midi.unsupported')}</span>}
-          {(midi.status === 'idle' || midi.status === 'denied') && (
-            <button type="button" className="btn btn-small" onClick={midi.connect}>
-              {t('midi.connect')}
-            </button>
-          )}
-          {midi.status === 'pending' && <span className="muted">{t('midi.pending')}</span>}
-          {midi.status === 'denied' && <span className="warn">{t('midi.denied')}</span>}
-          {midi.status === 'ready' && (
-            <label className="field-inline">
-              <span className="muted">MIDI</span>
-              <select value={settings.midiInput} onChange={(e) => update({ midiInput: e.target.value })}>
-                <option value={ALL_INPUTS}>{t('midi.allInputs', { count: midi.devices.length })}</option>
-                {midi.devices.map((d) => (
-                  <option key={d.id} value={d.id}>
-                    {d.name}
-                  </option>
-                ))}
-                {settings.midiInput !== ALL_INPUTS && !midi.devices.some((d) => d.id === settings.midiInput) && (
-                  <option value={settings.midiInput}>{t('midi.disconnected')}</option>
-                )}
-              </select>
-            </label>
-          )}
-          {midi.status === 'ready' && midi.devices.length === 0 && <span className="muted">{t('midi.noDevices')}</span>}
-        </div>
+        <InputSelector />
         <div className="io-group">
           <label className="field-inline">
             <span className="muted">{t('sound.preset')}</span>

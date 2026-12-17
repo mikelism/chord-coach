@@ -7,6 +7,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '../state/AppContext';
 import { useActiveNotes, useNoteEvents } from '../input/hooks';
+import { Icon } from '../components/Icon';
 import { KeyboardDock, KB_HIGH, KB_LOW } from '../components/KeyboardDock';
 import type { Dot, Fill } from '../components/Keyboard';
 import { type Chord, chordPcs } from '../theory/chords';
@@ -207,7 +208,7 @@ export function SoloMode() {
           )}
           <div className="prog-row compact">
             {chords.map((c, i) => (
-              <div key={i} className={`chord-card ${running && i === chordIdx ? 'chord-card-current' : ''}`}>
+              <div key={i} className={`chord-card ${i === chordIdx ? 'chord-card-current' : ''}`}>
                 <span className="roman">{formatRoman(effective[i])}</span>
                 <span className="chord-name">{chordName(c)}</span>
               </div>
@@ -220,7 +221,7 @@ export function SoloMode() {
               </button>
             ) : (
               <button type="button" className="btn btn-primary" onClick={start} disabled={!chords.length}>
-                {t('solo.start')}
+                <Icon name="play" /> {t('solo.start')}
               </button>
             )}
             <div className="beats" aria-hidden="true">
@@ -245,8 +246,8 @@ export function SoloMode() {
           )}
         </section>
 
-        <section className="panel">
-          <h2 className="panel-title">{t('solo.settings')}</h2>
+        <section className="panel setup">
+          <h2 className="panel-title"><Icon name="settings" /> {t('solo.settings')}</h2>
           <label className="field">
             <span className="field-label">{t('prog.progression')}</span>
             <select value={so.source} onChange={(e) => set({ source: e.target.value })}>
@@ -325,7 +326,7 @@ export function SoloMode() {
           <p className="hint">{t('solo.hint')}</p>
         </section>
 
-        <section className="panel">
+        <section className="panel solo-summary">
           <h2 className="panel-title">{t('solo.summaryTitle')}</h2>
           {summaries.length ? (
             <ul className="summaries">

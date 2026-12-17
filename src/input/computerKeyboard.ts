@@ -33,6 +33,16 @@ export const KEY_OFFSETS: Record<string, number> = {
   Backslash: 19,
 };
 
+/** Printed legends for the physical positions on Norwegian and US keyboards. */
+export function computerLabels(base: number, lang: 'no' | 'en'): Record<number, string> {
+  const punctuation: Record<string, string> = lang === 'no'
+    ? { Semicolon: 'Ø', Quote: 'Æ', BracketRight: '¨', Backslash: "'" }
+    : { Semicolon: ';', Quote: "'", BracketRight: ']', Backslash: '\\' };
+  return Object.fromEntries(Object.entries(KEY_OFFSETS).map(([code, offset]) => [
+    base + offset, punctuation[code] ?? code.slice(3),
+  ]));
+}
+
 export const MIN_BASE = 24;
 export const MAX_BASE = 96;
 
@@ -43,6 +53,7 @@ export function noteForCode(code: string, base: number): number | null {
 
 function isTypingTarget(t: EventTarget | null): boolean {
   if (!(t instanceof HTMLElement)) return false;
+  if (t instanceof HTMLInputElement && (t.type === 'checkbox' || t.type === 'range')) return false;
   const tag = t.tagName;
   return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || t.isContentEditable;
 }
@@ -60,7 +71,9 @@ export function installComputerKeyboard(opts: ComputerKeyboardOptions): () => vo
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.ctrlKey || e.metaKey || e.altKey || isTypingTarget(e.target)) return;
     if (e.code === 'Space') {
+      if (e.target instanceof HTMLInputElement && e.target.type === 'checkbox') return;
       e.preventDefault();
+      if (e.repeat) return;
       noteBus.setPedal(true);
       return;
     }
