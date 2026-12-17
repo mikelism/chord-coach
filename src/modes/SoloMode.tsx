@@ -1,0 +1,356 @@
+/**
+ * Mode 5: solo over a looping progression. The synth plays chords and a
+ * simple bass; the player's notes are coloured as chord tone, scale tone or
+ * outside (shown as tension, not as an error). Each pass through the loop
+ * ends with a summary of chord tones on the strong beats.
+ */
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useApp } from '../state/AppContext';
+import { useActiveNotes, useNoteEvents } from '../input/hooks';
+import { KeyboardDock, KB_HIGH, KB_LOW } from '../components/KeyboardDock';
+import type { Dot, Fill } from '../components/Keyboard';
+import { type Chord, chordPcs } from '../theory/chords';
+import { parseProgression, romanToChord, withSeventh, formatRoman } from '../theory/roman';
+import { DEGREE_PRESETS, BORROWED_PRESETS } from '../theory/progressions';
+import { suggestScale } from '../theory/diatonic';
+import { voiceLeadProgression, bassNote, fifthAbove } from '../theory/voicings';
+import { midiPc, pcOf, prettyNote } from '../theory/notes';
+import { synth, PRESETS, type PresetId } from '../audio/synth';
+import { Transport } from '../audio/transport';
+import { chordIndexAt, isStrongBeat, loopIndexAt, noteRole, summarizeLoop, type LoopSummary, type SoloNote } from '../lib/timing';
+import { keyLabel } from '../lib/format';
+import { borrowedLabel } from '../lib/borrowedLabel';
+
+const COUNT_IN = 4;
+const ALL_PRESETS = [...DEGREE_PRESETS, ...BORROWED_PRESETS];
+
+export function SoloMode() {
+  const { settings, updateSection, t, key, chordName, updateStats } = useApp();
+  const so = settings.solo;
+  const set = useCallback((patch: Partial<typeof so>) => updateSection('solo', patch), [updateSection]);
+  const active = useActiveNotes();
+
+  const { numerals, errors, label } = useMemo(() => {
+    if (so.source === 'custom') {
+      const p = parseProgression(so.custom);
+      return { numerals: p.chords, errors: p.errors, label: so.custom };
+    }
+    const preset = ALL_PRESETS.find((p) => `preset:${p.id}` === so.source) ?? DEGREE_PRESETS[1];
+    return { numerals: parseProgression(preset.numerals).chords, errors: [] as string[], label: preset.label };
+  }, [so.source, so.custom]);
+
+  const effective = useMemo(() => numerals.map((rc) => (so.sevenths ? withSeventh(rc) : rc)), [numerals, so.sevenths]);
+  const chords: Chord[] = useMemo(() => effective.map((rc) => romanToChord(rc, key.tonic)), [effective, key.tonic]);
+  const scales = useMemo(() => chords.map((c) => suggestScale(c, key.tonic)), [chords, key.tonic]);
+  const voicings = useMemo(() => voiceLeadProgression(chords, ['rootlessA', 'rootlessB', 'close', 'drop2'], 60), [chords]);
+
+  // Refs for the audio callback.
+  const live = useRef({ chords, voicings, so, scales });
+  live.current = { chords, voicings, so, scales };
+
+  const transport = useRef(new Transport());
+  const [running, setRunning] = useState(false);
+  const [pos, setPos] = useState({ beat: -COUNT_IN, chord: 0, loop: 0 });
+  const loopNotes = useRef<SoloNote[]>([]);
+  const lastLoop = useRef(0);
+  const [summaries, setSummaries] = useState<(LoopSummary & { loop: number })[]>([]);
+  const [current, setCurrent] = useState<SoloNote[]>([]);
+
+  const stop = useCallback(() => {
+    transport.current.stop();
+    setRunning(false);
+    synth.allNotesOff();
+  }, []);
+  useEffect(() => stop, [stop]);
+
+  // Restart if the loop content or tempo changes under a running transport.
+  useEffect(() => {
+    if (running) stop();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [so.tempo, so.beatsPerChord, chords.length, key.tonic]);
+
+  const start = () => {
+    loopNotes.current = [];
+    lastLoop.current = 0;
+    setSummaries([]);
+    setCurrent([]);
+    const secPerBeat = 60 / so.tempo;
+    const ok = transport.current.start(so.tempo, (b, time) => {
+      const { chords: ch, voicings: vs, so: s } = live.current;
+      const rel = b - COUNT_IN;
+      if (rel < 0) {
+        synth.click(time, rel === -COUNT_IN);
+        return;
+      }
+      if (!ch.length) return;
+      const i = chordIndexAt(rel, s.beatsPerChord, ch.length);
+      const inChord = rel % s.beatsPerChord;
+      if (inChord === 0) synth.playChord(vs[i], time, s.beatsPerChord * secPerBeat * 0.96, 62, s.backingPreset);
+      if (s.bass && (inChord === 0 || inChord === 2)) {
+        const root = bassNote(ch[i]);
+        const note = inChord === 0 ? root : fifthAbove(ch[i], root) - 12;
+        synth.playBass(note, time, secPerBeat * 1.8, 95);
+      }
+    });
+    setRunning(ok);
+  };
+
+  // Position tracking and end-of-loop summaries.
+  useEffect(() => {
+    if (!running) return;
+    let raf = 0;
+    const tick = () => {
+      const b = transport.current.beatNow() - COUNT_IN;
+      const n = live.current.chords.length;
+      const bpc = live.current.so.beatsPerChord;
+      const chord = b >= 0 ? chordIndexAt(b, bpc, n) : 0;
+      const loop = b >= 0 ? loopIndexAt(b, bpc, n) : 0;
+      setPos((p) => (p.chord === chord && p.loop === loop && Math.floor(p.beat) === Math.floor(b) ? p : { beat: b, chord, loop }));
+      if (loop > lastLoop.current) {
+        const done = loopNotes.current.filter((x) => loopIndexAt(Math.max(0, Math.round(x.beat)), bpc, n) <= lastLoop.current);
+        const rest = loopNotes.current.filter((x) => !done.includes(x));
+        const summary = { ...summarizeLoop(done), loop: lastLoop.current + 1 };
+        setSummaries((s) => [summary, ...s].slice(0, 8));
+        if (summary.notes > 0) {
+          updateStats((st) => ({
+            ...st,
+            solo: [{ ...summary, at: Date.now(), progression: label }, ...st.solo].slice(0, 30),
+          }));
+        }
+        loopNotes.current = rest;
+        setCurrent(rest);
+        lastLoop.current = loop;
+      }
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [running, updateStats, label]);
+
+  // Classify every note the player starts.
+  useNoteEvents(
+    (e) => {
+      if (e.type !== 'on' || !transport.current.running) return;
+      const beat = transport.current.beatOfTime(synth.now()) - COUNT_IN;
+      if (beat < -0.25) return;
+      const { chords: ch, scales: sc, so: s } = live.current;
+      if (!ch.length) return;
+      // Judge against the chord at the nearest beat, so anticipations belong to the next chord.
+      const i = chordIndexAt(Math.max(0, Math.round(beat)), s.beatsPerChord, ch.length);
+      const role = noteRole(midiPc(e.note), chordPcs(ch[i]), sc[i].notes.map(pcOf));
+      const note: SoloNote = { beat, role, strong: isStrongBeat(beat) };
+      loopNotes.current = [...loopNotes.current, note];
+      setCurrent(loopNotes.current);
+    },
+    [],
+  );
+
+  const chordIdx = running ? pos.chord : 0;
+  const shownChord = chords[chordIdx] ?? null;
+  const shownScale = scales[chordIdx] ?? null;
+  const nextChord = chords.length > 1 ? chords[(chordIdx + 1) % chords.length] : null;
+
+  const { fills, dots } = useMemo(() => {
+    const f: Record<number, Fill> = {};
+    const d: Record<number, Dot> = {};
+    if (!shownChord || !shownScale) return { fills: f, dots: d };
+    const cp = chordPcs(shownChord);
+    const sp = shownScale.notes.map(pcOf);
+    for (const m of active) f[m] = noteRole(midiPc(m), cp, sp);
+    if (so.guides) {
+      for (let m = KB_LOW; m <= KB_HIGH; m++) {
+        const pc = midiPc(m);
+        if (pc === pcOf(shownChord.root)) d[m] = 'root';
+        else if (cp.includes(pc)) d[m] = 'chord';
+        else if (sp.includes(pc)) d[m] = 'scale';
+      }
+    }
+    return { fills: f, dots: d };
+  }, [active, shownChord, shownScale, so.guides]);
+
+  const live_ = summarizeLoop(current);
+  const beatInBar = running && pos.beat >= 0 ? Math.floor(pos.beat) % 4 : -1;
+
+  return (
+    <div className="mode">
+      <div className="mode-body">
+        <section className="panel panel-main">
+          <div className="row">
+            <h2 className="panel-title">
+              {t('mode.solo')} · {keyLabel(key, t)}
+            </h2>
+          </div>
+          {shownChord && shownScale ? (
+            <div className="solo-now">
+              <div>
+                <div className="muted small">{t('solo.now')}</div>
+                <div className="target-chord">{chordName(shownChord)}</div>
+                <div className="roman">{formatRoman(effective[chordIdx])}</div>
+              </div>
+              <div className="solo-scale">
+                <div className="muted small">{t('solo.scale')}</div>
+                <div className="scale-name">
+                  {prettyNote(shownScale.root)} {t(`scale.${shownScale.scale}`)}
+                </div>
+                <div className="scale-notes">{shownScale.notes.map(prettyNote).join(' ')}</div>
+                {borrowedLabel(shownChord, key.tonic, t) && <span className="borrowed-tag">{borrowedLabel(shownChord, key.tonic, t)}</span>}
+              </div>
+              {nextChord && (
+                <div className="solo-next">
+                  <div className="muted small">{t('solo.next')}</div>
+                  <div className="next-chord">{chordName(nextChord)}</div>
+                </div>
+              )}
+            </div>
+          ) : (
+            <p className="feedback">{errors.length ? t('prog.parseError', { tokens: errors.join(' ') }) : t('prog.empty')}</p>
+          )}
+          <div className="prog-row compact">
+            {chords.map((c, i) => (
+              <div key={i} className={`chord-card ${running && i === chordIdx ? 'chord-card-current' : ''}`}>
+                <span className="roman">{formatRoman(effective[i])}</span>
+                <span className="chord-name">{chordName(c)}</span>
+              </div>
+            ))}
+          </div>
+          <div className="row">
+            {running ? (
+              <button type="button" className="btn btn-primary" onClick={stop}>
+                {t('common.stop')}
+              </button>
+            ) : (
+              <button type="button" className="btn btn-primary" onClick={start} disabled={!chords.length}>
+                {t('solo.start')}
+              </button>
+            )}
+            <div className="beats" aria-hidden="true">
+              {[0, 1, 2, 3].map((b) => (
+                <span key={b} className={`beat ${beatInBar === b ? 'beat-on' : ''} ${b % 2 === 0 ? 'beat-strong' : ''}`} />
+              ))}
+            </div>
+            {running && pos.beat < 0 && <span className="muted small">{t('prog.countIn')}</span>}
+            <span className="legend">
+              <span className="legend-item legend-chord">{t('solo.chordTone')}</span>
+              <span className="legend-item legend-scale">{t('solo.scaleTone')}</span>
+              <span className="legend-item legend-outside">{t('solo.outside')}</span>
+            </span>
+          </div>
+          {running && (
+            <p className="muted small">
+              {t('solo.liveStats', {
+                notes: live_.notes,
+                pct: live_.strongChordTonePct ?? '–',
+              })}
+            </p>
+          )}
+        </section>
+
+        <section className="panel">
+          <h2 className="panel-title">{t('solo.settings')}</h2>
+          <label className="field">
+            <span className="field-label">{t('prog.progression')}</span>
+            <select value={so.source} onChange={(e) => set({ source: e.target.value })}>
+              <optgroup label={t('mode.progressions')}>
+                {DEGREE_PRESETS.map((p) => (
+                  <option key={p.id} value={`preset:${p.id}`}>
+                    {p.label}
+                  </option>
+                ))}
+              </optgroup>
+              <optgroup label={t('mode.borrowed')}>
+                {BORROWED_PRESETS.map((p) => (
+                  <option key={p.id} value={`preset:${p.id}`}>
+                    {p.label}
+                  </option>
+                ))}
+              </optgroup>
+              <option value="custom">{t('prog.custom')}</option>
+            </select>
+          </label>
+          {so.source === 'custom' && (
+            <label className="field">
+              <span className="field-label">{t('prog.customLabel')}</span>
+              <input type="text" value={so.custom} spellCheck={false} onChange={(e) => set({ custom: e.target.value })} />
+              <span className="hint">{t('prog.customHint')}</span>
+            </label>
+          )}
+          <div className="row wrap">
+            <label className="field-inline">
+              <span className="muted">{t('common.tempo')}</span>
+              <input
+                type="number"
+                min={40}
+                max={240}
+                value={so.tempo}
+                className="num"
+                onChange={(e) => set({ tempo: Math.min(240, Math.max(40, Number(e.target.value) || 90)) })}
+              />
+              <span className="muted">BPM</span>
+            </label>
+            <label className="field-inline">
+              <span className="muted">{t('prog.beatsPerChord')}</span>
+              <select value={so.beatsPerChord} onChange={(e) => set({ beatsPerChord: Number(e.target.value) })}>
+                {[2, 4, 8].map((b) => (
+                  <option key={b} value={b}>
+                    {b}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <div className="row wrap">
+            <label className="toggle">
+              <input type="checkbox" checked={so.sevenths} onChange={(e) => set({ sevenths: e.target.checked })} />
+              <span>{t('common.sevenths')}</span>
+            </label>
+            <label className="toggle">
+              <input type="checkbox" checked={so.bass} onChange={(e) => set({ bass: e.target.checked })} />
+              <span>{t('solo.bass')}</span>
+            </label>
+            <label className="toggle">
+              <input type="checkbox" checked={so.guides} onChange={(e) => set({ guides: e.target.checked })} />
+              <span>{t('solo.guides')}</span>
+            </label>
+            <label className="field-inline">
+              <span className="muted">{t('solo.backing')}</span>
+              <select value={so.backingPreset} onChange={(e) => set({ backingPreset: e.target.value as PresetId })}>
+                {PRESETS.map((p) => (
+                  <option key={p} value={p}>
+                    {t(`preset.${p}`)}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <p className="hint">{t('solo.hint')}</p>
+        </section>
+
+        <section className="panel">
+          <h2 className="panel-title">{t('solo.summaryTitle')}</h2>
+          {summaries.length ? (
+            <ul className="summaries">
+              {summaries.map((s) => (
+                <li key={s.loop}>
+                  <strong>{t('solo.loopN', { n: s.loop })}</strong>{' '}
+                  {s.strongChordTonePct === null
+                    ? t('solo.noStrong', { notes: s.notes })
+                    : t('solo.summary', {
+                        pct: s.strongChordTonePct,
+                        strong: s.strongChordTones,
+                        total: s.strongNotes,
+                        chord: s.chordTones,
+                        scale: s.scaleTones,
+                        outside: s.outside,
+                      })}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="muted small">{t('solo.noSummary')}</p>
+          )}
+        </section>
+      </div>
+      <KeyboardDock fills={fills} dots={dots} />
+    </div>
+  );
+}

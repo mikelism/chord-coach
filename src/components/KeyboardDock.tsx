@@ -1,0 +1,105 @@
+import { useCallback, useMemo } from 'react';
+import { Keyboard, type Fill, type Outline, type Dot } from './Keyboard';
+import { noteBus } from '../input/noteBus';
+import { useActiveNotes } from '../input/hooks';
+import { useApp } from '../state/AppContext';
+import { midiPc } from '../theory/notes';
+import { KEY_OFFSETS } from '../input/computerKeyboard';
+
+export const KB_LOW = 36; // C2
+export const KB_HIGH = 96; // C7 (61 keys)
+
+interface Props {
+  fills?: Record<number, Fill>;
+  outlines?: Record<number, Outline>;
+  dots?: Record<number, Dot>;
+}
+
+/** Keyboard plus its toolbar: latch, clear, note names, computer-keyboard octave. */
+export function KeyboardDock({ fills, outlines, dots }: Props) {
+  const { settings, update, t, pcName } = useApp();
+  const active = useActiveNotes();
+  const latch = settings.latch;
+
+  const onPress = useCallback(
+    (midi: number, velocity: number) => {
+      if (latch && noteBus.isHeld(midi)) noteBus.noteOff(midi);
+      else noteBus.noteOn(midi, velocity, 'screen');
+    },
+    [latch],
+  );
+  const onRelease = useCallback(
+    (midi: number) => {
+      if (!latch) noteBus.noteOff(midi);
+    },
+    [latch],
+  );
+
+  const labels = useMemo(() => {
+    if (!settings.showNames) return {};
+    const out: Record<number, string> = {};
+    for (const m of active) out[m] = pcName(midiPc(m));
+    if (fills) for (const m of Object.keys(fills)) out[Number(m)] = pcName(midiPc(Number(m)));
+    if (outlines) for (const m of Object.keys(outlines)) out[Number(m)] = pcName(midiPc(Number(m)));
+    return out;
+  }, [active, fills, outlines, settings.showNames, pcName]);
+
+  const maxOffset = Math.max(...Object.values(KEY_OFFSETS));
+  const base = settings.computerBase;
+  const octaveName = `C${Math.floor(base / 12) - 1}`;
+
+  return (
+    <section className="dock" aria-label={t('keyboard.title')}>
+      <div className="dock-bar">
+        <label className="toggle">
+          <input type="checkbox" checked={latch} onChange={(e) => update({ latch: e.target.checked })} />
+          <span>{t('keyboard.latch')}</span>
+        </label>
+        <label className="toggle">
+          <input type="checkbox" checked={settings.showNames} onChange={(e) => update({ showNames: e.target.checked })} />
+          <span>{t('keyboard.names')}</span>
+        </label>
+        <button type="button" className="btn btn-small" onClick={() => noteBus.clear()}>
+          {t('keyboard.clear')}
+        </button>
+        <span className="dock-hint">
+          {t('keyboard.computerHint', { octave: octaveName })}
+        </span>
+        <span className="dock-spacer" />
+        <span className="dock-octave">
+          <button
+            type="button"
+            className="btn btn-small"
+            aria-label={t('keyboard.octaveDown')}
+            onClick={() => update({ computerBase: Math.max(24, base - 12) })}
+          >
+            −
+          </button>
+          <span>{octaveName}</span>
+          <button
+            type="button"
+            className="btn btn-small"
+            aria-label={t('keyboard.octaveUp')}
+            onClick={() => update({ computerBase: Math.min(84, base + 12) })}
+          >
+            +
+          </button>
+        </span>
+        {noteBus.isPedalDown() && <span className="pill pill-accent">{t('keyboard.pedal')}</span>}
+      </div>
+      <Keyboard
+        low={KB_LOW}
+        high={KB_HIGH}
+        active={active}
+        fills={fills}
+        outlines={outlines}
+        dots={dots}
+        labels={labels}
+        computerRange={[base, base + maxOffset]}
+        onPress={onPress}
+        onRelease={onRelease}
+        ariaLabel={t('keyboard.title')}
+      />
+    </section>
+  );
+}
