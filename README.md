@@ -17,7 +17,7 @@ Choose **Computer keyboard** or **MIDI keyboard** in the top toolbar. The choice
 
 **Sound**
 
-- Small built-in WebAudio poly synth: FM electric piano, pad and organ presets, plus a bass and metronome click for backing loops.
+- The built-in Web Audio synth has electric piano, pad and organ presets. Solo has its own softer instruments, bass, drums and stereo effects. All sounds are generated locally.
 - "Hear my playing" (monitoring) can be switched off when your keyboard makes its own sound.
 
 **Modes**
@@ -26,7 +26,7 @@ Choose **Computer keyboard** or **MIDI keyboard** in the top toolbar. The choice
 2. **Circle of fifths.** Interactive SVG circle with major keys, relative minors and key signatures. Clicking sets the global key used by every mode. Shows the key signature, scale and the diatonic triads/seventh chords (click to hear and see them), and starts a ii-V-I walk around the circle.
 3. **Progressions by scale degree.** Presets (I-vi-IV-V, ii-V-I, vi-IV-I-V, I-V-vi-IV, iii-vi-ii-V-I, minor iiø-V-i) or your own Roman numerals (`ii7 V7 Imaj7`, `I bVII IV I`, `V7/V`). Shows numerals and chord names in the current key, can add diatonic sevenths, and can walk the circle after each round. Play at your own pace, or with a metronome in tempo (chords you miss are marked). Each chord is checked (3rd, 7th and alterations required; root and fifth optional; available tensions allowed) and you get voice-leading feedback: total semitone movement from the previous chord and, when there is one, a smoother voicing you can listen to.
 4. **Borrowed chords (modal interchange).** iv, bVI, bVII, bIII, ii° and v in major-key progressions, either from presets or mixed into a base progression at random. Each borrowed chord is labelled with its source mode(s), e.g. "lånt fra parallell moll / mixolydisk".
-5. **Solo.** Loops a progression with chords and a simple bass at the tempo you choose. While you improvise, notes are coloured as chord tone (green), scale tone (blue) or outside (orange, shown as tension rather than error). Shows the current and next chord and a suggested scale (derived from the parent key, e.g. dorian over ii7, lydian over IVmaj7). After each pass: the percentage of chord tones on the strong beats (1 and 3).
+5. **Solo.** Pick a progression, tempo and groove. Jazz hop has swung hats and a relaxed backbeat, Disco funk has a four-on-the-floor kick and octave bass, and Dream pop has a half-time feel and arpeggios. A soft four-beat count-in leads into the loop. Adjust **Backing volume** independently of your playing, or switch bass and drums off individually. The keyboard shows chord tones in green, scale tones in blue and outside notes in orange. Follow the current chord, next chord and suggested scale as you play. After each pass, check the percentage of chord tones on beats 1 and 3.
 
 ## Running it
 

@@ -8,6 +8,7 @@ import type { VoicingType } from '../theory/voicings';
 import type { KeyMode } from '../theory/scales';
 import type { BorrowedId } from '../theory/progressions';
 import type { PresetId } from '../audio/synth';
+import type { Groove } from '../audio/groove';
 import type { KeyOrder, LoopSummary } from '../lib/timing';
 import type { Lang } from '../i18n';
 
@@ -58,6 +59,9 @@ export interface Settings {
     beatsPerChord: number;
     sevenths: boolean;
     bass: boolean;
+    drums: boolean;
+    groove: Groove;
+    backingVolume: number;
     guides: boolean;
     backingPreset: PresetId;
   };
@@ -115,8 +119,11 @@ export const DEFAULT_SETTINGS: Settings = {
     beatsPerChord: 4,
     sevenths: true,
     bass: true,
+    drums: true,
+    groove: 'jazzHop',
+    backingVolume: 0.55,
     guides: true,
-    backingPreset: 'pad',
+    backingPreset: 'ep',
   },
 };
 

@@ -1,0 +1,210 @@
+import { midiToFrequency } from '../theory/notes';
+import type { Chord } from '../theory/chords';
+import { chordIndexAt } from '../lib/timing';
+import { backingBeat, type Drum, type Groove } from './groove';
+import { makeKit } from './kit';
+import type { PresetId } from './synth';
+
+interface Arrangement {
+  tempo: number;
+  beatsPerChord: number;
+  groove: Groove;
+  backingPreset: PresetId;
+  bass: boolean;
+  drums: boolean;
+}
+
+// A dark stereo room. Keep the dry signal up front and the low end out of
+// the reverb. The finite impulse also bounds the tail after a loop stops.
+function room(ctx: BaseAudioContext, out: AudioNode) {
+  const rate = ctx.sampleRate;
+  const impulse = ctx.createBuffer(2, Math.ceil(rate * 1.5), rate);
+  for (let channel = 0; channel < 2; channel++) {
+    const samples = impulse.getChannelData(channel);
+    let reflection = 0;
+    for (let i = Math.floor(rate * 0.023); i < samples.length; i++) {
+      reflection += (Math.random() * 2 - 1 - reflection) * 0.32;
+      samples[i] = reflection * Math.exp(-4.7 * i / rate);
+    }
+  }
+  const reverb = ctx.createConvolver();
+  reverb.buffer = impulse;
+  const send = ctx.createBiquadFilter();
+  send.type = 'highpass';
+  send.frequency.value = 240;
+  const wet = ctx.createGain();
+  wet.gain.value = 0.78;
+  send.connect(reverb).connect(wet).connect(out);
+  return send;
+}
+
+function instruments(ctx: BaseAudioContext) {
+  const wave = (...partials: number[]) => ctx.createPeriodicWave(
+    new Float32Array(partials.length + 1), new Float32Array([0, ...partials]),
+  );
+  return {
+    ep: wave(1, 0.26, 0.105, 0.043, 0.023),
+    tine: wave(1, 0.21, 0.23, 0.11, 0.05),
+    pad: wave(1, 0.42, 0.22, 0.12, 0.065, 0.04, 0.02),
+    organ: wave(1, 0.65, 0.28, 0.17, 0.02, 0.07),
+    bass: wave(1, 0.37, 0.18, 0.06),
+    pluck: wave(1, 0.46, 0.28, 0.18, 0.11, 0.07),
+  };
+}
+
+/** One independent mix per run. Fade the whole band on Stop, including
+ * notes queued ahead of the playhead and the room tail. */
+export class SoloBacking {
+  private ctx: BaseAudioContext;
+  private output: GainNode;
+  private band: GainNode;
+  private bass: GainNode;
+  private keys: GainNode;
+  private ambience: AudioNode;
+  private chorus: OscillatorNode;
+  private kit: ReturnType<typeof makeKit>;
+  private waves: ReturnType<typeof instruments>;
+
+  constructor(master: AudioNode, volume: number) {
+    const ctx = master.context;
+    this.ctx = ctx;
+    this.output = ctx.createGain();
+    this.output.gain.value = volume;
+    this.output.connect(master);
+    this.band = ctx.createGain();
+    this.band.connect(this.output);
+    this.bass = ctx.createGain();
+    this.bass.connect(this.band);
+    this.keys = ctx.createGain();
+    this.keys.connect(this.band);
+    this.ambience = room(ctx, this.band);
+    this.keys.connect(this.ambience);
+    // A slow pitch drift on a quiet parallel copy gives the keys movement.
+    const delay = ctx.createDelay(0.05);
+    delay.delayTime.value = 0.018;
+    const depth = ctx.createGain();
+    depth.gain.value = 0.0016;
+    this.chorus = ctx.createOscillator();
+    this.chorus.frequency.value = 0.34;
+    this.chorus.connect(depth).connect(delay.delayTime);
+    this.chorus.start();
+    const blend = ctx.createGain();
+    blend.gain.value = 0.27;
+    this.keys.connect(delay).connect(blend).connect(this.band);
+    this.kit = makeKit(ctx);
+    this.waves = instruments(ctx);
+  }
+
+  setMix(volume: number, bass: boolean) {
+    this.output.gain.setTargetAtTime(volume, this.ctx.currentTime, 0.02);
+    this.bass.gain.setTargetAtTime(bass ? 1 : 0, this.ctx.currentTime, 0.02);
+  }
+
+  stop() {
+    this.output.gain.setTargetAtTime(0, this.ctx.currentTime, 0.012);
+    this.chorus.stop(this.ctx.currentTime + 0.1);
+  }
+
+  countIn(time: number, accent: boolean) {
+    this.drum('rim', time, accent ? 1.27 : 1.1, accent ? 1.24 : 1, this.output);
+  }
+
+  play(beat: number, time: number, chords: Chord[], voicings: number[][], settings: Arrangement) {
+    const { tempo, beatsPerChord, groove, backingPreset } = settings;
+    const seconds = 60 / tempo;
+    const i = chordIndexAt(beat, beatsPerChord, chords.length);
+    const pattern = backingBeat(beat, beatsPerChord, groove, chords[i], chords[(i + 1) % chords.length]);
+    if (beat === 0) {
+      this.band.gain.setValueAtTime(0.35, time);
+      this.band.gain.linearRampToValueAtTime(1, time + Math.min(0.42, seconds));
+    }
+
+    if (settings.drums) {
+      for (const [offset, level, drum] of pattern.drums) {
+        const rate = drum === 'kick' ? 1 : groove === 'dreamPop' ? 0.78 : 0.94 + level * 0.09;
+        this.drum(drum, time + offset * seconds, level, rate, this.band);
+      }
+    }
+    if (settings.bass) {
+      for (const [offset, level, length, midi] of pattern.bass) {
+        const start = time + offset * seconds;
+        const f = midiToFrequency(midi);
+        const gate = length * seconds;
+        this.tone(this.bass, this.waves.bass, f, start, gate, 0.096 * level, 0.028, 1.4, 0.21);
+        this.tone(this.bass, this.waves.pluck, f * 2.003, start, gate, 0.04 * level, 0.016, 0.105, 0.12);
+      }
+    }
+
+    const notes = voicings[i];
+    for (const [offset, level, length] of pattern.keys) {
+      const duration = length * seconds;
+      const roll = Math.min(duration * 0.22, groove === 'dreamPop' ? 0.085 : 0.028);
+      const gain = 0.056 * level * Math.sqrt(4 / notes.length);
+      notes.forEach((midi, j) => {
+        const pos = j / (notes.length - 1);
+        const lag = roll * (offset > 0.5 ? 1 - pos : pos);
+        const start = time + offset * seconds + lag;
+        this.key(backingPreset, midi, start, duration - lag, gain, pos - 0.5, groove);
+      });
+    }
+    for (const [offset, level, length, voice] of pattern.picks) {
+      const f = midiToFrequency(notes[notes.length - 1 - voice] + 12);
+      const start = time + offset * seconds;
+      const pan = this.ctx.createStereoPanner();
+      pan.pan.value = voice % 2 ? -0.44 : 0.46;
+      pan.connect(this.keys);
+      pan.connect(this.ambience);
+      this.tone(pan, this.waves.pluck, f, start, length * seconds, 0.046 * level, 0.016, 0.27, 0.48);
+      this.tone(pan, this.waves.ep, f * 1.004, start, length * seconds, 0.018 * level, 0.048, 0.68, 0.81);
+    }
+  }
+
+  private drum(id: Drum, time: number, level: number, rate: number, out: AudioNode) {
+    const source = this.ctx.createBufferSource();
+    source.buffer = this.kit[id];
+    source.playbackRate.value = rate;
+    const gain = this.ctx.createGain();
+    gain.gain.value = level;
+    source.connect(gain).connect(out);
+    if (id === 'snare') gain.connect(this.ambience);
+    source.start(time);
+  }
+
+  private key(preset: PresetId, midi: number, time: number, gate: number, level: number, pan: number, groove: Groove) {
+    const f = midiToFrequency(midi);
+    const stereo = this.ctx.createStereoPanner();
+    stereo.pan.value = pan * 0.78;
+    stereo.connect(this.keys);
+    const release = groove === 'dreamPop' ? 1.14 : groove === 'disco' ? 0.24 : 0.71;
+    const { ep, tine, pad, organ } = this.waves;
+    if (preset === 'ep') {
+      // A mellow reed with a slightly stretched tine that dies away first.
+      this.tone(stereo, ep, f, time, gate, level, 0.023, 1.55, release);
+      this.tone(stereo, tine, f * 2.006, time, gate, level * 0.4, 0.016, 0.23, 0.18);
+    } else if (preset === 'pad') {
+      const swell = groove === 'dreamPop' ? 0.32 : 0.14;
+      this.tone(stereo, pad, f * 0.997, time, gate, level * 0.82, swell, 5, release);
+      this.tone(stereo, pad, f * 1.003, time, gate, level * 0.67, swell * 1.4, 5, release);
+    } else {
+      this.tone(stereo, organ, f, time, gate, level, 0.052, 6, release);
+      this.tone(stereo, ep, f * 1.994, time, gate, level * 0.31, 0.078, 4, release);
+    }
+  }
+
+  private tone(out: AudioNode, wave: PeriodicWave, frequency: number, start: number, gate: number,
+    peak: number, attack: number, decay: number, release: number) {
+    const osc = this.ctx.createOscillator();
+    osc.setPeriodicWave(wave);
+    osc.frequency.value = frequency;
+    const amp = this.ctx.createGain();
+    const rise = Math.min(attack, gate * 0.57);
+    const sustain = peak * Math.exp(-(gate - rise) / decay);
+    amp.gain.setValueAtTime(0, start);
+    amp.gain.linearRampToValueAtTime(peak, start + rise);
+    amp.gain.exponentialRampToValueAtTime(sustain, start + gate);
+    amp.gain.exponentialRampToValueAtTime(sustain * 0.001, start + gate + release);
+    osc.connect(amp).connect(out);
+    osc.start(start);
+    osc.stop(start + gate + release);
+  }
+}

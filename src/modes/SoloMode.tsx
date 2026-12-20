@@ -1,6 +1,6 @@
 /**
- * Mode 5: solo over a looping progression. The synth plays chords and a
- * simple bass; the player's notes are coloured as chord tone, scale tone or
+ * Mode 5: solo over a looping progression. The backing follows the chart
+ * and the player's notes are coloured as chord tone, scale tone or
  * outside (shown as tension, not as an error). Each pass through the loop
  * ends with a summary of chord tones on the strong beats.
  */
@@ -14,8 +14,9 @@ import { type Chord, chordPcs } from '../theory/chords';
 import { parseProgression, romanToChord, withSeventh, formatRoman } from '../theory/roman';
 import { DEGREE_PRESETS, BORROWED_PRESETS } from '../theory/progressions';
 import { suggestScale } from '../theory/diatonic';
-import { voiceLeadProgression, bassNote, fifthAbove } from '../theory/voicings';
 import { midiPc, pcOf, prettyNote } from '../theory/notes';
+import { GROOVES, type Groove, soloVoicings } from '../audio/groove';
+import type { SoloBacking } from '../audio/soloBacking';
 import { synth, PRESETS, type PresetId } from '../audio/synth';
 import { Transport } from '../audio/transport';
 import { chordIndexAt, isStrongBeat, loopIndexAt, noteRole, summarizeLoop, type LoopSummary, type SoloNote } from '../lib/timing';
@@ -43,13 +44,14 @@ export function SoloMode() {
   const effective = useMemo(() => numerals.map((rc) => (so.sevenths ? withSeventh(rc) : rc)), [numerals, so.sevenths]);
   const chords: Chord[] = useMemo(() => effective.map((rc) => romanToChord(rc, key.tonic)), [effective, key.tonic]);
   const scales = useMemo(() => chords.map((c) => suggestScale(c, key.tonic)), [chords, key.tonic]);
-  const voicings = useMemo(() => voiceLeadProgression(chords, ['rootlessA', 'rootlessB', 'close', 'drop2'], 60), [chords]);
+  const voicings = useMemo(() => soloVoicings(chords, scales, so.bass), [chords, scales, so.bass]);
 
   // Refs for the audio callback.
   const live = useRef({ chords, voicings, so, scales });
   live.current = { chords, voicings, so, scales };
 
   const transport = useRef(new Transport());
+  const backing = useRef<SoloBacking | null>(null);
   const [running, setRunning] = useState(false);
   const [pos, setPos] = useState({ beat: -COUNT_IN, chord: 0, loop: 0 });
   const loopNotes = useRef<SoloNote[]>([]);
@@ -59,39 +61,33 @@ export function SoloMode() {
 
   const stop = useCallback(() => {
     transport.current.stop();
+    backing.current?.stop();
+    backing.current = null;
     setRunning(false);
-    synth.allNotesOff();
   }, []);
-  useEffect(() => stop, [stop]);
-
-  // Restart if the loop content or tempo changes under a running transport.
-  useEffect(() => {
-    if (running) stop();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [so.tempo, so.beatsPerChord, chords.length, key.tonic]);
+  // Stop on unmount or when the chart or its timing changes. Mix controls stay live.
+  useEffect(() => stop, [stop, so.tempo, so.beatsPerChord, chords]);
+  useEffect(() => backing.current?.setMix(so.backingVolume, so.bass), [so.backingVolume, so.bass]);
 
   const start = () => {
+    const band = synth.createSoloBacking(so.backingVolume);
+    if (!band) return;
+    backing.current = band;
     loopNotes.current = [];
     lastLoop.current = 0;
     setSummaries([]);
     setCurrent([]);
-    const secPerBeat = 60 / so.tempo;
+    setPos({ beat: -COUNT_IN, chord: 0, loop: 0 });
     const ok = transport.current.start(so.tempo, (b, time) => {
+      // After a background tab wakes, don't play all the missed beats at once.
+      if (time < synth.now() - 0.05) return;
       const { chords: ch, voicings: vs, so: s } = live.current;
       const rel = b - COUNT_IN;
       if (rel < 0) {
-        synth.click(time, rel === -COUNT_IN);
+        band.countIn(time, rel === -COUNT_IN);
         return;
       }
-      if (!ch.length) return;
-      const i = chordIndexAt(rel, s.beatsPerChord, ch.length);
-      const inChord = rel % s.beatsPerChord;
-      if (inChord === 0) synth.playChord(vs[i], time, s.beatsPerChord * secPerBeat * 0.96, 62, s.backingPreset);
-      if (s.bass && (inChord === 0 || inChord === 2)) {
-        const root = bassNote(ch[i]);
-        const note = inChord === 0 ? root : fifthAbove(ch[i], root) - 12;
-        synth.playBass(note, time, secPerBeat * 1.8, 95);
-      }
+      if (ch.length) band.play(rel, time, ch, vs, s);
     });
     setRunning(ok);
   };
@@ -236,6 +232,29 @@ export function SoloMode() {
               <span className="legend-item legend-outside">{t('solo.outside')}</span>
             </span>
           </div>
+          <div className="row wrap">
+            <label className="field-inline">
+              <span className="muted">{t('solo.groove')}</span>
+              <select value={so.groove} onChange={(e) => set({ groove: e.target.value as Groove })}>
+                {GROOVES.map((g) => (
+                  <option key={g} value={g}>{t(`groove.${g}`)}</option>
+                ))}
+              </select>
+            </label>
+            <label className="field-inline">
+              <span className="muted">{t('solo.volume')}</span>
+              <input
+                type="range"
+                min={0}
+                max={1}
+                step={0.05}
+                value={so.backingVolume}
+                aria-valuetext={`${Math.round(so.backingVolume * 100)}%`}
+                onChange={(e) => set({ backingVolume: Number(e.target.value) })}
+              />
+              <span aria-hidden="true" className="muted small">{Math.round(so.backingVolume * 100)}%</span>
+            </label>
+          </div>
           {running && (
             <p className="muted small">
               {t('solo.liveStats', {
@@ -307,6 +326,10 @@ export function SoloMode() {
             <label className="toggle">
               <input type="checkbox" checked={so.bass} onChange={(e) => set({ bass: e.target.checked })} />
               <span>{t('solo.bass')}</span>
+            </label>
+            <label className="toggle">
+              <input type="checkbox" checked={so.drums} onChange={(e) => set({ drums: e.target.checked })} />
+              <span>{t('solo.drums')}</span>
             </label>
             <label className="toggle">
               <input type="checkbox" checked={so.guides} onChange={(e) => set({ guides: e.target.checked })} />

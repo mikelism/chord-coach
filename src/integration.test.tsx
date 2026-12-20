@@ -3,12 +3,14 @@
  * Integration tests: drive the app through the note bus the way a MIDI
  * keyboard (or the computer keyboard) would, and check what the player sees.
  */
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { AppProvider } from './state/AppContext';
 import { App } from './App';
 import { DEFAULT_SETTINGS, type Settings } from './state/settings';
 import { noteBus } from './input/noteBus';
+import { synth } from './audio/synth';
+import type { SoloBacking } from './audio/soloBacking';
 
 function renderApp(patch: Partial<Settings> = {}) {
   localStorage.setItem('chord-coach:settings', JSON.stringify({ ...DEFAULT_SETTINGS, ...patch }));
@@ -98,6 +100,48 @@ describe('progressions', () => {
     renderApp({ mode: 'progressions', lang: 'en' });
     play(65, 69, 73); // C# is not in Dm7
     expect(status()).toContain('You played C\u266F, but Dm7 is D-F-A-C.');
+  });
+});
+
+describe('solo backing', () => {
+  it('keeps a saved sound, counts in and changes the mix independently of the player', () => {
+    vi.useFakeTimers();
+    try {
+      const start = Date.now();
+      const band = { countIn: vi.fn(), play: vi.fn(), stop: vi.fn(), setMix: vi.fn() };
+      vi.spyOn(synth, 'createSoloBacking').mockReturnValue(band as unknown as SoloBacking);
+      vi.spyOn(synth, 'ensure').mockReturnValue({ currentTime: 0 } as AudioContext);
+      vi.spyOn(synth, 'now').mockImplementation(() => (Date.now() - start) / 1000);
+      // A returning player has no groove or per-loop volume stored yet.
+      localStorage.setItem('chord-coach:settings', JSON.stringify({
+        mode: 'solo', lang: 'en', volume: 0.4, solo: { backingPreset: 'pad', tempo: 120 },
+      }));
+      render(<AppProvider><App /></AppProvider>);
+      fireEvent.click(screen.getByRole('button', { name: 'Start loop' }));
+      expect(synth.createSoloBacking).toHaveBeenCalledWith(0.55);
+      act(() => vi.advanceTimersByTime(2150));
+      expect(band.countIn).toHaveBeenCalledTimes(4);
+      expect(band.play.mock.calls[0][4]).toMatchObject({ groove: 'jazzHop', backingPreset: 'pad', drums: true });
+      fireEvent.change(screen.getByLabelText('Groove'), { target: { value: 'dreamPop' } });
+      fireEvent.click(screen.getByLabelText('Drums'));
+      fireEvent.change(screen.getByRole('slider', { name: 'Backing volume' }), { target: { value: '0' } });
+      expect(band.setMix).toHaveBeenCalledWith(0, true);
+      expect((screen.getByRole('slider', { name: 'Volume' }) as HTMLInputElement).value).toBe('0.4');
+      act(() => vi.advanceTimersByTime(500));
+      expect(band.play.mock.calls[1][4]).toMatchObject({ groove: 'dreamPop', drums: false });
+      expect(JSON.parse(localStorage.getItem('chord-coach:settings')!).solo.backingVolume).toBe(0);
+      // Simulate the audio clock continuing while the tab's timer was suspended.
+      vi.setSystemTime(start + 6590);
+      act(() => vi.advanceTimersByTime(25));
+      expect(band.play.mock.calls.map(([beat]) => beat)).toEqual([0, 1, 9]);
+      fireEvent.click(screen.getByRole('button', { name: 'Stop' }));
+      expect(band.stop).toHaveBeenCalledOnce();
+      act(() => vi.advanceTimersByTime(1000));
+      expect(band.play).toHaveBeenCalledTimes(3);
+    } finally {
+      vi.restoreAllMocks();
+      vi.useRealTimers();
+    }
   });
 });
 

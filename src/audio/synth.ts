@@ -4,6 +4,7 @@
  * created lazily on the first user gesture (browser autoplay rules).
  */
 import { midiToFrequency } from '../theory/notes';
+import { SoloBacking } from './soloBacking';
 
 export type PresetId = 'ep' | 'pad' | 'organ';
 export const PRESETS: PresetId[] = ['ep', 'pad', 'organ'];
@@ -225,6 +226,10 @@ export class Synth {
 
   allNotesOff(): void {
     for (const midi of [...this.voices.keys()]) this.noteOff(midi);
+  }
+
+  createSoloBacking(volume: number): SoloBacking | null {
+    return this.ensure() && this.master ? new SoloBacking(this.master, volume) : null;
   }
 
   /** Scheduled chord (for demos and backing). */
