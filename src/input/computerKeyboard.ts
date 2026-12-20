@@ -53,7 +53,7 @@ export function noteForCode(code: string, base: number): number | null {
 
 function isTypingTarget(t: EventTarget | null): boolean {
   if (!(t instanceof HTMLElement)) return false;
-  if (t instanceof HTMLInputElement && (t.type === 'checkbox' || t.type === 'range')) return false;
+  if (t instanceof HTMLInputElement && ['checkbox', 'range', 'radio'].includes(t.type)) return false;
   const tag = t.tagName;
   return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || t.isContentEditable;
 }

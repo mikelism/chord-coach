@@ -104,6 +104,35 @@ describe('progressions', () => {
 });
 
 describe('solo backing', () => {
+  it('plays named and Roman chords in order and blocks an unreadable change', () => {
+    renderApp({ mode: 'solo', lang: 'en' });
+    fireEvent.change(screen.getByLabelText('Progression'), { target: { value: 'custom' } });
+    const editor = screen.getByRole('textbox', { name: 'Chords or Roman numerals' });
+    fireEvent.change(editor, { target: { value: 'C/E ii7 G7alt Cmaj9' } });
+    expect([...document.querySelectorAll('.chord-card .chord-name')].map((card) => card.textContent))
+      .toEqual(['C/E', 'Dm7', 'G7alt', 'Cmaj9']);
+    fireEvent.change(editor, { target: { value: 'C/E oops G7alt Cmaj9' } });
+    expect(screen.getByText(/Could not read.*oops/)).toBeTruthy();
+    expect((screen.getByRole('button', { name: 'Start loop' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('switches in one click, remembers each sound and leaves piano shortcuts available', () => {
+    renderApp({ mode: 'solo', lang: 'en' });
+    const sound = screen.getByLabelText('Backing sound') as HTMLSelectElement;
+    expect(screen.getByRole('radio', { name: 'Jazz hop', checked: true })).toBeTruthy();
+    fireEvent.change(sound, { target: { value: 'organ' } });
+    const dream = screen.getByRole('radio', { name: 'Dream pop' });
+    fireEvent.click(dream);
+    expect(sound.value).toBe('pad');
+    fireEvent.keyDown(dream, { code: 'KeyA' });
+    expect(noteBus.getActive()).toEqual([60]);
+    fireEvent.keyUp(dream, { code: 'KeyA' });
+    fireEvent.click(screen.getByRole('radio', { name: 'Disco funk' }));
+    expect(sound.value).toBe('ep');
+    fireEvent.click(screen.getByRole('radio', { name: 'Jazz hop' }));
+    expect(sound.value).toBe('organ');
+  });
+
   it('keeps a saved sound, counts in and changes the mix independently of the player', () => {
     vi.useFakeTimers();
     try {
@@ -122,14 +151,17 @@ describe('solo backing', () => {
       act(() => vi.advanceTimersByTime(2150));
       expect(band.countIn).toHaveBeenCalledTimes(4);
       expect(band.play.mock.calls[0][4]).toMatchObject({ groove: 'jazzHop', backingPreset: 'pad', drums: true });
-      fireEvent.change(screen.getByLabelText('Groove'), { target: { value: 'dreamPop' } });
+      fireEvent.click(screen.getByRole('radio', { name: 'Dream pop' }));
       fireEvent.click(screen.getByLabelText('Drums'));
       fireEvent.change(screen.getByRole('slider', { name: 'Backing volume' }), { target: { value: '0' } });
       expect(band.setMix).toHaveBeenCalledWith(0, true);
       expect((screen.getByRole('slider', { name: 'Volume' }) as HTMLInputElement).value).toBe('0.4');
       act(() => vi.advanceTimersByTime(500));
-      expect(band.play.mock.calls[1][4]).toMatchObject({ groove: 'dreamPop', drums: false });
-      expect(JSON.parse(localStorage.getItem('chord-coach:settings')!).solo.backingVolume).toBe(0);
+      expect(band.play.mock.calls[1][4]).toMatchObject({ groove: 'dreamPop', tempo: 120, drums: false });
+      expect(band.play.mock.calls[1][2]).toBe(band.play.mock.calls[0][2]);
+      expect(band.countIn).toHaveBeenCalledTimes(4);
+      expect(band.stop).not.toHaveBeenCalled();
+      expect(JSON.parse(localStorage.getItem('chord-coach:settings')!).solo).toMatchObject({ backingVolume: 0, groove: 'dreamPop' });
       // Simulate the audio clock continuing while the tab's timer was suspended.
       vi.setSystemTime(start + 6590);
       act(() => vi.advanceTimersByTime(25));

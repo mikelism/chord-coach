@@ -64,6 +64,7 @@ export interface Settings {
     backingVolume: number;
     guides: boolean;
     backingPreset: PresetId;
+    styleSounds: Partial<Record<Groove, PresetId>>;
   };
 }
 
@@ -124,6 +125,7 @@ export const DEFAULT_SETTINGS: Settings = {
     backingVolume: 0.55,
     guides: true,
     backingPreset: 'ep',
+    styleSounds: {},
   },
 };
 

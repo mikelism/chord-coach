@@ -10,9 +10,9 @@ import { useActiveNotes, useNoteEvents } from '../input/hooks';
 import { Icon } from '../components/Icon';
 import { KeyboardDock, KB_HIGH, KB_LOW } from '../components/KeyboardDock';
 import type { Dot, Fill } from '../components/Keyboard';
-import { type Chord, chordPcs } from '../theory/chords';
-import { parseProgression, romanToChord, withSeventh, formatRoman } from '../theory/roman';
-import { DEGREE_PRESETS, BORROWED_PRESETS } from '../theory/progressions';
+import { chordPcsWithBass } from '../theory/chords';
+import { formatRoman } from '../theory/roman';
+import { DEGREE_PRESETS, BORROWED_PRESETS, parseSoloProgression } from '../theory/progressions';
 import { suggestScale } from '../theory/diatonic';
 import { midiPc, pcOf, prettyNote } from '../theory/notes';
 import { GROOVES, type Groove, soloVoicings } from '../audio/groove';
@@ -32,17 +32,24 @@ export function SoloMode() {
   const set = useCallback((patch: Partial<typeof so>) => updateSection('solo', patch), [updateSection]);
   const active = useActiveNotes();
 
-  const { numerals, errors, label } = useMemo(() => {
-    if (so.source === 'custom') {
-      const p = parseProgression(so.custom);
-      return { numerals: p.chords, errors: p.errors, label: so.custom };
-    }
-    const preset = ALL_PRESETS.find((p) => `preset:${p.id}` === so.source) ?? DEGREE_PRESETS[1];
-    return { numerals: parseProgression(preset.numerals).chords, errors: [] as string[], label: preset.label };
-  }, [so.source, so.custom]);
+  const selectStyle = (groove: Groove) => {
+    set({
+      groove,
+      // Remember a player's instrument separately for each style, including
+      // the one saved before Solo had a style selector.
+      styleSounds: { ...so.styleSounds, [so.groove]: so.backingPreset },
+      backingPreset: so.styleSounds[groove] ?? (groove === 'dreamPop' ? 'pad' : 'ep'),
+    });
+  };
 
-  const effective = useMemo(() => numerals.map((rc) => (so.sevenths ? withSeventh(rc) : rc)), [numerals, so.sevenths]);
-  const chords: Chord[] = useMemo(() => effective.map((rc) => romanToChord(rc, key.tonic)), [effective, key.tonic]);
+  const custom = so.source === 'custom';
+  const preset = ALL_PRESETS.find((p) => `preset:${p.id}` === so.source) ?? DEGREE_PRESETS[1];
+  const label = custom ? so.custom : preset.label;
+  const chart = custom ? so.custom : preset.numerals;
+  const { chords, numerals, errors, hasNumerals } = useMemo(
+    () => parseSoloProgression(chart, key.tonic, so.sevenths),
+    [chart, key.tonic, so.sevenths],
+  );
   const scales = useMemo(() => chords.map((c) => suggestScale(c, key.tonic)), [chords, key.tonic]);
   const voicings = useMemo(() => soloVoicings(chords, scales, so.bass), [chords, scales, so.bass]);
 
@@ -134,7 +141,7 @@ export function SoloMode() {
       if (!ch.length) return;
       // Judge against the chord at the nearest beat, so anticipations belong to the next chord.
       const i = chordIndexAt(Math.max(0, Math.round(beat)), s.beatsPerChord, ch.length);
-      const role = noteRole(midiPc(e.note), chordPcs(ch[i]), sc[i].notes.map(pcOf));
+      const role = noteRole(midiPc(e.note), chordPcsWithBass(ch[i]), sc[i].notes.map(pcOf));
       const note: SoloNote = { beat, role, strong: isStrongBeat(beat) };
       loopNotes.current = [...loopNotes.current, note];
       setCurrent(loopNotes.current);
@@ -151,7 +158,7 @@ export function SoloMode() {
     const f: Record<number, Fill> = {};
     const d: Record<number, Dot> = {};
     if (!shownChord || !shownScale) return { fills: f, dots: d };
-    const cp = chordPcs(shownChord);
+    const cp = chordPcsWithBass(shownChord);
     const sp = shownScale.notes.map(pcOf);
     for (const m of active) f[m] = noteRole(midiPc(m), cp, sp);
     if (so.guides) {
@@ -171,18 +178,62 @@ export function SoloMode() {
   return (
     <div className="mode">
       <div className="mode-body">
-        <section className="panel panel-main">
-          <div className="row">
-            <h2 className="panel-title">
-              {t('mode.solo')} · {keyLabel(key, t)}
-            </h2>
+        <section className="panel panel-main solo-main" aria-label={`${t('mode.solo')} · ${keyLabel(key, t)}`}>
+          <div className="solo-mix">
+            {running ? (
+              <button type="button" className="btn btn-primary" onClick={stop}>
+                {t('common.stop')}
+              </button>
+            ) : (
+              <button type="button" className="btn btn-primary" onClick={start} disabled={!chords.length || !!errors.length}>
+                <Icon name="play" /> {t('solo.start')}
+              </button>
+            )}
+            <div className="beats" aria-hidden="true">
+              {[0, 1, 2, 3].map((b) => (
+                <span key={b} className={`beat ${beatInBar === b ? 'beat-on' : ''} ${b % 2 === 0 ? 'beat-strong' : ''}`} />
+              ))}
+            </div>
+            {running && pos.beat < 0 && <span className="muted small">{t('prog.countIn')}</span>}
+            <label className="field-inline solo-volume">
+              <span className="muted">{t('solo.volume')}</span>
+              <input
+                type="range"
+                min={0}
+                max={1}
+                step={0.05}
+                value={so.backingVolume}
+                aria-valuetext={`${Math.round(so.backingVolume * 100)}%`}
+                onChange={(e) => set({ backingVolume: Number(e.target.value) })}
+              />
+              <span aria-hidden="true" className="muted small">{Math.round(so.backingVolume * 100)}%</span>
+            </label>
+            <div className="solo-styles" role="radiogroup" aria-label={t('solo.groove')}>
+              {GROOVES.map((g) => (
+                <label key={g} className="style-choice">
+                  <input
+                    type="radio"
+                    name="backing-style"
+                    value={g}
+                    checked={so.groove === g}
+                    aria-label={t(`groove.${g}`)}
+                    aria-describedby={`feel-${g}`}
+                    onChange={() => selectStyle(g)}
+                  />
+                  <span>
+                    <strong>{t(`groove.${g}`)}</strong>
+                    <span id={`feel-${g}`} className="small">{t(`feel.${g}`)}</span>
+                  </span>
+                </label>
+              ))}
+            </div>
           </div>
-          {shownChord && shownScale ? (
+          {shownChord && shownScale && !errors.length ? (
             <div className="solo-now">
               <div>
                 <div className="muted small">{t('solo.now')}</div>
                 <div className="target-chord">{chordName(shownChord)}</div>
-                <div className="roman">{formatRoman(effective[chordIdx])}</div>
+                <div className="roman">{formatRoman(numerals[chordIdx])}</div>
               </div>
               <div className="solo-scale">
                 <div className="muted small">{t('solo.scale')}</div>
@@ -203,66 +254,28 @@ export function SoloMode() {
             <p className="feedback">{errors.length ? t('prog.parseError', { tokens: errors.join(' ') }) : t('prog.empty')}</p>
           )}
           <div className="prog-row compact">
-            {chords.map((c, i) => (
+            {!errors.length && chords.map((c, i) => (
               <div key={i} className={`chord-card ${i === chordIdx ? 'chord-card-current' : ''}`}>
-                <span className="roman">{formatRoman(effective[i])}</span>
+                <span className="roman">{formatRoman(numerals[i])}</span>
                 <span className="chord-name">{chordName(c)}</span>
               </div>
             ))}
           </div>
-          <div className="row">
-            {running ? (
-              <button type="button" className="btn btn-primary" onClick={stop}>
-                {t('common.stop')}
-              </button>
-            ) : (
-              <button type="button" className="btn btn-primary" onClick={start} disabled={!chords.length}>
-                <Icon name="play" /> {t('solo.start')}
-              </button>
-            )}
-            <div className="beats" aria-hidden="true">
-              {[0, 1, 2, 3].map((b) => (
-                <span key={b} className={`beat ${beatInBar === b ? 'beat-on' : ''} ${b % 2 === 0 ? 'beat-strong' : ''}`} />
-              ))}
-            </div>
-            {running && pos.beat < 0 && <span className="muted small">{t('prog.countIn')}</span>}
+          <div className="solo-feedback">
             <span className="legend">
               <span className="legend-item legend-chord">{t('solo.chordTone')}</span>
               <span className="legend-item legend-scale">{t('solo.scaleTone')}</span>
               <span className="legend-item legend-outside">{t('solo.outside')}</span>
             </span>
+            {running && (
+              <span className="muted small">
+                {t('solo.liveStats', {
+                  notes: live_.notes,
+                  pct: live_.strongChordTonePct ?? '–',
+                })}
+              </span>
+            )}
           </div>
-          <div className="row wrap">
-            <label className="field-inline">
-              <span className="muted">{t('solo.groove')}</span>
-              <select value={so.groove} onChange={(e) => set({ groove: e.target.value as Groove })}>
-                {GROOVES.map((g) => (
-                  <option key={g} value={g}>{t(`groove.${g}`)}</option>
-                ))}
-              </select>
-            </label>
-            <label className="field-inline">
-              <span className="muted">{t('solo.volume')}</span>
-              <input
-                type="range"
-                min={0}
-                max={1}
-                step={0.05}
-                value={so.backingVolume}
-                aria-valuetext={`${Math.round(so.backingVolume * 100)}%`}
-                onChange={(e) => set({ backingVolume: Number(e.target.value) })}
-              />
-              <span aria-hidden="true" className="muted small">{Math.round(so.backingVolume * 100)}%</span>
-            </label>
-          </div>
-          {running && (
-            <p className="muted small">
-              {t('solo.liveStats', {
-                notes: live_.notes,
-                pct: live_.strongChordTonePct ?? '–',
-              })}
-            </p>
-          )}
         </section>
 
         <section className="panel setup">
@@ -287,12 +300,13 @@ export function SoloMode() {
               <option value="custom">{t('prog.custom')}</option>
             </select>
           </label>
-          {so.source === 'custom' && (
-            <label className="field">
-              <span className="field-label">{t('prog.customLabel')}</span>
-              <input type="text" value={so.custom} spellCheck={false} onChange={(e) => set({ custom: e.target.value })} />
-              <span className="hint">{t('prog.customHint')}</span>
-            </label>
+          {custom && (
+            <div className="field">
+              <label className="field-label" htmlFor="solo-chart">{t('solo.customLabel')}</label>
+              <input id="solo-chart" type="text" value={so.custom} spellCheck={false} aria-invalid={!!errors.length}
+                aria-describedby="solo-chart-hint" onChange={(e) => set({ custom: e.target.value })} />
+              <span className="hint" id="solo-chart-hint">{t('solo.customHint')}</span>
+            </div>
           )}
           <div className="row wrap">
             <label className="field-inline">
@@ -319,10 +333,12 @@ export function SoloMode() {
             </label>
           </div>
           <div className="row wrap">
-            <label className="toggle">
-              <input type="checkbox" checked={so.sevenths} onChange={(e) => set({ sevenths: e.target.checked })} />
-              <span>{t('common.sevenths')}</span>
-            </label>
+            {hasNumerals && (
+              <label className="toggle">
+                <input type="checkbox" checked={so.sevenths} onChange={(e) => set({ sevenths: e.target.checked })} />
+                <span>{t(custom ? 'solo.sevenths' : 'common.sevenths')}</span>
+              </label>
+            )}
             <label className="toggle">
               <input type="checkbox" checked={so.bass} onChange={(e) => set({ bass: e.target.checked })} />
               <span>{t('solo.bass')}</span>

@@ -1,8 +1,8 @@
 /**
  * Preset progressions and the modal-interchange mixer.
  */
-import { type RomanChord, parseProgression, romanToChord, withSeventh } from './roman';
-import { type Chord, isSeventhQuality } from './chords';
+import { type RomanChord, chordToRoman, parseProgression, parseRoman, progressionTokens, romanToChord, withSeventh } from './roman';
+import { type Chord, isSeventhQuality, parseChordSymbol } from './chords';
 import { type SpelledNote } from './notes';
 
 export interface ProgressionPreset {
@@ -87,4 +87,30 @@ export function borrowedNumeral(id: BorrowedId, seventh: boolean): RomanChord {
 
 export function progressionChords(numerals: RomanChord[], tonic: SpelledNote, sevenths: boolean): Chord[] {
   return numerals.map((rc) => romanToChord(sevenths ? withSeventh(rc) : rc, tonic));
+}
+
+/** Named chords are literal. Only Roman numerals follow the key and seventh switch. */
+export function parseSoloProgression(text: string, tonic: SpelledNote, sevenths: boolean) {
+  const chords: Chord[] = [];
+  const numerals: RomanChord[] = [];
+  const errors: string[] = [];
+  let hasNumerals = false;
+  for (const token of progressionTokens(text)) {
+    const numeral = parseRoman(token);
+    if (numeral) {
+      hasNumerals = true;
+      const effective = sevenths ? withSeventh(numeral) : numeral;
+      chords.push(romanToChord(effective, tonic));
+      numerals.push(effective);
+    } else {
+      const chord = parseChordSymbol(token);
+      if (!chord) {
+        errors.push(token);
+        continue;
+      }
+      chords.push(chord);
+      numerals.push(chordToRoman(chord, tonic));
+    }
+  }
+  return { chords, numerals, errors, hasNumerals };
 }

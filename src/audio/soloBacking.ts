@@ -60,6 +60,7 @@ export class SoloBacking {
   private band: GainNode;
   private bass: GainNode;
   private keys: GainNode;
+  private parts?: { groove: Groove; preset: PresetId; withBass: boolean; keys: GainNode; bass: GainNode };
   private ambience: AudioNode;
   private chorus: OscillatorNode;
   private kit: ReturnType<typeof makeKit>;
@@ -113,7 +114,23 @@ export class SoloBacking {
     const { tempo, beatsPerChord, groove, backingPreset } = settings;
     const seconds = 60 / tempo;
     const i = chordIndexAt(beat, beatsPerChord, chords.length);
-    const pattern = backingBeat(beat, beatsPerChord, groove, chords[i], chords[(i + 1) % chords.length]);
+    // Retire held notes on the audio clock. Keep the kit, room and transport
+    // running so a switch doesn't retrigger the count-in or cut off the reverb.
+    const previous = this.parts;
+    const changed = previous && (previous.groove !== groove || previous.preset !== backingPreset || previous.withBass !== settings.bass);
+    if (changed) {
+      previous.keys.gain.setTargetAtTime(0, time, 0.028);
+      previous.bass.gain.setTargetAtTime(0, time, 0.028);
+    }
+    if (!this.parts || changed) {
+      const keys = this.ctx.createGain();
+      const bass = this.ctx.createGain();
+      keys.connect(this.keys);
+      bass.connect(this.bass);
+      this.parts = { groove, preset: backingPreset, withBass: settings.bass, keys, bass };
+    }
+    const { keys, bass } = this.parts;
+    const pattern = backingBeat(beat, beatsPerChord, groove, chords[i], chords[(i + 1) % chords.length], changed);
     if (beat === 0) {
       this.band.gain.setValueAtTime(0.35, time);
       this.band.gain.linearRampToValueAtTime(1, time + Math.min(0.42, seconds));
@@ -130,8 +147,8 @@ export class SoloBacking {
         const start = time + offset * seconds;
         const f = midiToFrequency(midi);
         const gate = length * seconds;
-        this.tone(this.bass, this.waves.bass, f, start, gate, 0.096 * level, 0.028, 1.4, 0.21);
-        this.tone(this.bass, this.waves.pluck, f * 2.003, start, gate, 0.04 * level, 0.016, 0.105, 0.12);
+        this.tone(bass, this.waves.bass, f, start, gate, 0.096 * level, 0.028, 1.4, 0.21);
+        this.tone(bass, this.waves.pluck, f * 2.003, start, gate, 0.04 * level, 0.016, 0.105, 0.12);
       }
     }
 
@@ -144,7 +161,7 @@ export class SoloBacking {
         const pos = j / (notes.length - 1);
         const lag = roll * (offset > 0.5 ? 1 - pos : pos);
         const start = time + offset * seconds + lag;
-        this.key(backingPreset, midi, start, duration - lag, gain, pos - 0.5, groove);
+        this.key(keys, backingPreset, midi, start, duration - lag, gain, pos - 0.5, groove);
       });
     }
     for (const [offset, level, length, voice] of pattern.picks) {
@@ -152,7 +169,7 @@ export class SoloBacking {
       const start = time + offset * seconds;
       const pan = this.ctx.createStereoPanner();
       pan.pan.value = voice % 2 ? -0.44 : 0.46;
-      pan.connect(this.keys);
+      pan.connect(keys);
       pan.connect(this.ambience);
       this.tone(pan, this.waves.pluck, f, start, length * seconds, 0.046 * level, 0.016, 0.27, 0.48);
       this.tone(pan, this.waves.ep, f * 1.004, start, length * seconds, 0.018 * level, 0.048, 0.68, 0.81);
@@ -170,11 +187,11 @@ export class SoloBacking {
     source.start(time);
   }
 
-  private key(preset: PresetId, midi: number, time: number, gate: number, level: number, pan: number, groove: Groove) {
+  private key(out: AudioNode, preset: PresetId, midi: number, time: number, gate: number, level: number, pan: number, groove: Groove) {
     const f = midiToFrequency(midi);
     const stereo = this.ctx.createStereoPanner();
     stereo.pan.value = pan * 0.78;
-    stereo.connect(this.keys);
+    stereo.connect(out);
     const release = groove === 'dreamPop' ? 1.14 : groove === 'disco' ? 0.24 : 0.71;
     const { ep, tine, pad, organ } = this.waves;
     if (preset === 'ep') {

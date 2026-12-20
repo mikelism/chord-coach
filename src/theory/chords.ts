@@ -100,6 +100,13 @@ export function chordPcs(chord: Chord): PitchClass[] {
   return chordTones(chord).map(pcOf);
 }
 
+/** A written slash bass also belongs to the harmony, even in e.g. D/C. */
+export function chordPcsWithBass(chord: Chord): PitchClass[] {
+  const pcs = chordPcs(chord);
+  if (chord.bass && !pcs.includes(pcOf(chord.bass))) pcs.push(pcOf(chord.bass));
+  return pcs;
+}
+
 /** Pitch class of a given degree ("b7", "9", ...) above the chord root. */
 export function degreePc(chord: Chord, degree: string): PitchClass {
   return mod(pcOf(chord.root) + iv(degree).semis, 12);

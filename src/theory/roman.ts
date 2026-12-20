@@ -133,14 +133,17 @@ export interface ParsedProgression {
 }
 
 /** Split a progression on spaces, commas, bars and dashes (including en and em dashes). */
-export function parseProgression(text: string): ParsedProgression {
-  const tokens = text
+export function progressionTokens(text: string): string[] {
+  return text
     .split(/[\s,|\u2013\u2014-]+/)
     .map((t) => t.trim())
     .filter(Boolean);
+}
+
+export function parseProgression(text: string): ParsedProgression {
   const chords: RomanChord[] = [];
   const errors: string[] = [];
-  for (const t of tokens) {
+  for (const t of progressionTokens(text)) {
     const rc = parseRoman(t);
     if (rc) chords.push(rc);
     else errors.push(t);

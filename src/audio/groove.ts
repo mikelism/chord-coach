@@ -1,7 +1,7 @@
-import { type Chord, chordPcs } from '../theory/chords';
+import { type Chord, chordPcs, chordPcsWithBass } from '../theory/chords';
 import type { ChordScale } from '../theory/diatonic';
 import { mod, pcOf } from '../theory/notes';
-import { bassNote, stackUp, voiceLeadingDistance, voicingPcs } from '../theory/voicings';
+import { stackUp, voiceLeadingDistance, voicingPcs } from '../theory/voicings';
 
 export const GROOVES = ['jazzHop', 'disco', 'dreamPop'] as const;
 export type Groove = (typeof GROOVES)[number];
@@ -11,10 +11,10 @@ export type Groove = (typeof GROOVES)[number];
 export function soloVoicings(chords: Chord[], scales: ChordScale[], bass: boolean): number[][] {
   let previous: number[] = [];
   return chords.map((chord, i) => {
-    const tones = chordPcs(chord);
+    const tones = bass ? chordPcs(chord) : chordPcsWithBass(chord);
     const colors = voicingPcs(chord, 'rootlessA');
     const scale = scales[i].notes.map(pcOf);
-    const useColors = bass && colors.length > 0 && colors.every((pc) => tones.includes(pc) || scale.includes(pc));
+    const useColors = bass && !chord.bass && colors.length > 0 && colors.every((pc) => tones.includes(pc) || scale.includes(pc));
     // Extended chord symbols list the 9th after the 7th. Put those pitch
     // classes back in ascending order before building close inversions.
     const pcs = useColors ? colors : tones.sort((a, b) => a - b);
@@ -23,6 +23,7 @@ export function soloVoicings(chords: Chord[], scales: ChordScale[], bass: boolea
     // Try each inversion in a compact register. Keep semitone clusters
     // out of the low voices and let common tones ring in the same octave.
     for (let low = 49; low <= 65; low++) {
+      if (!bass && chord.bass && low % 12 !== pcOf(chord.bass)) continue;
       const first = pcs.indexOf(low % 12);
       if (first < 0) continue;
       const notes = stackUp([...pcs.slice(first), ...pcs.slice(0, first)], low);
@@ -55,7 +56,9 @@ export interface BackingBeat {
 /** Offsets and gates are in quarter notes. Only schedule the current beat,
  * so live changes take effect on the next beat. The groove stays in 4/4
  * across short/odd-length loops, but the harmony always follows the chart. */
-export function backingBeat(beat: number, beatsPerChord: number, groove: Groove, chord: Chord, next: Chord): BackingBeat {
+export function backingBeat(
+  beat: number, beatsPerChord: number, groove: Groove, chord: Chord, next: Chord, entering = false,
+): BackingBeat {
   const drums: Hit[] = [];
   const keys: ChordHit[] = [];
   const bass: BassHit[] = [];
@@ -64,12 +67,12 @@ export function backingBeat(beat: number, beatsPerChord: number, groove: Groove,
   const bar = Math.floor(beat / 4) % 4;
   const change = beat % beatsPerChord === 0;
   const left = beatsPerChord - beat % beatsPerChord;
-  const root = bassNote(chord, 31);
+  const root = stackUp([pcOf(chord.bass ?? chord.root)], 31)[0];
   const octave = root + 12;
   const tones = chordPcs(chord);
   // Keep the bass inside the chord even for a b5, #5 or altered dominant.
   const fifth = root + (tones.map((pc) => mod(pc - root, 12)).find((d) => d >= 6 && d <= 8) ?? 12);
-  const target = bassNote(next, 31);
+  const target = stackUp([pcOf(next.bass ?? next.root)], 31)[0];
   const pickup = [root, fifth, octave].sort((a, b) => Math.abs(a - target) - Math.abs(b - target))[0];
 
   if (groove === 'jazzHop') {
@@ -131,6 +134,17 @@ export function backingBeat(beat: number, beatsPerChord: number, groove: Groove,
     if (q === 1) picks.push([0.29, 0.58, 0.65, 1]);
     if (q === 2) picks.push([0.04, 0.66, 1.15, 0]);
     if (q === 2 && bar % 2) picks.push([0.79, 0.42, 0.83, 1]);
+  }
+  // A style change can land in the middle of a sustained chord. Pick up
+  // the current harmony softly without moving the beat or doubling a hit.
+  if (entering) {
+    const gate = groove === 'dreamPop' ? Math.min(left, 4 - q) - 0.12 : 0.78;
+    if (!keys.length || keys[0][0] >= 0.5) {
+      keys.unshift([0.02, 0.79, keys.length ? keys[0][0] - 0.12 : gate]);
+    }
+    if (!bass.length || bass[0][0] >= 0.5) {
+      bass.unshift([0.015, 0.77, bass.length ? bass[0][0] - 0.12 : gate, root]);
+    }
   }
   return { drums, keys, bass, picks };
 }
