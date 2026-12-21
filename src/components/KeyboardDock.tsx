@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useRef } from 'react';
 import { Keyboard, type Fill, type Outline, type Dot } from './Keyboard';
 import { noteBus } from '../input/noteBus';
 import { useActiveNotes } from '../input/hooks';
@@ -53,6 +53,37 @@ export function KeyboardDock({ fills, outlines, dots }: Props) {
   );
   const octaveName = `C${Math.floor(base / 12) - 1}`;
 
+  // On narrow screens the piano can pan independently of the page. Follow
+  // the shortcut octave when it moves, without disturbing manual scrolling.
+  const keybed = useRef<HTMLDivElement>(null);
+  const anchor = computer ? base : 60;
+  useLayoutEffect(() => {
+    const bed = keybed.current;
+    if (!bed || typeof ResizeObserver === 'undefined') return;
+    const keyboard = bed.querySelector('svg');
+    if (!keyboard) return;
+    const observer = new ResizeObserver(() => {
+      // The key shapes stretch to fill the dock. Undo that stretch for the
+      // printed legends and the round guide dots.
+      const matrix = keyboard.getScreenCTM();
+      if (matrix?.a) keyboard.style.setProperty('--legend-scale', String(matrix.d / matrix.a));
+      const key = bed.querySelector(`[data-midi="${anchor}"]`);
+      if (key && bed.scrollWidth > bed.clientWidth) {
+        bed.scrollLeft += key.getBoundingClientRect().left - bed.getBoundingClientRect().left - bed.clientWidth * 0.15;
+      }
+    });
+    observer.observe(keyboard);
+    return () => observer.disconnect();
+  }, [anchor]);
+
+  function pan(octaves: number) {
+    const bed = keybed.current;
+    if (!bed) return;
+    const [first, second] = bed.querySelectorAll('.octave-label');
+    const octaveWidth = second.getBoundingClientRect().left - first.getBoundingClientRect().left;
+    bed.scrollLeft += octaves * octaveWidth;
+  }
+
   return (
     <section className="dock" aria-label={t('keyboard.title')}>
       <div className="dock-bar">
@@ -93,19 +124,25 @@ export function KeyboardDock({ fills, outlines, dots }: Props) {
           </>
         )}
       </div>
-      <Keyboard
-        low={computer ? Math.min(base, KB_LOW) : KB_LOW}
-        high={computer ? Math.max(base + maxOffset, KB_HIGH) : KB_HIGH}
-        active={active}
-        fills={fills}
-        outlines={outlines}
-        dots={dots}
-        labels={labels}
-        shortcuts={shortcuts}
-        onPress={onPress}
-        onRelease={onRelease}
-        ariaLabel={t('keyboard.title')}
-      />
+      <div className="piano">
+        <button type="button" className="pan-keyboard" aria-label={t('keyboard.lower')} onClick={() => pan(-1)}>‹</button>
+        <div className="keybed" ref={keybed}>
+          <Keyboard
+            low={computer ? Math.min(base, KB_LOW) : KB_LOW}
+            high={computer ? Math.max(base + maxOffset, KB_HIGH) : KB_HIGH}
+            active={active}
+            fills={fills}
+            outlines={outlines}
+            dots={dots}
+            labels={labels}
+            shortcuts={shortcuts}
+            onPress={onPress}
+            onRelease={onRelease}
+            ariaLabel={t('keyboard.title')}
+          />
+        </div>
+        <button type="button" className="pan-keyboard" aria-label={t('keyboard.higher')} onClick={() => pan(1)}>›</button>
+      </div>
     </section>
   );
 }

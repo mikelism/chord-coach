@@ -5,8 +5,10 @@
  * ends with a summary of chord tones on the strong beats.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ChordSymbol } from '../components/ChordSymbol';
 import { useApp } from '../state/AppContext';
 import { useActiveNotes, useNoteEvents } from '../input/hooks';
+import { GrooveMotif } from '../components/GrooveMotif';
 import { SoloTimeline } from '../components/SoloTimeline';
 import { Icon } from '../components/Icon';
 import { KeyboardDock, KB_HIGH, KB_LOW } from '../components/KeyboardDock';
@@ -197,6 +199,7 @@ export function SoloMode() {
     return { fills: f, dots: d };
   }, [active, shownChord, shownScale, so.guides]);
 
+  const latest = summaries[0];
   const live_ = summarizeLoop(current);
   const beatInBar = running && pos.beat >= 0 ? pos.beat % BEATS_PER_BAR : -1;
 
@@ -207,7 +210,7 @@ export function SoloMode() {
           <div className="solo-mix">
             {running ? (
               <button type="button" className="btn btn-primary" onClick={stop}>
-                {t('common.stop')}
+                <Icon name="stop" /> {t('common.stop')}
               </button>
             ) : (
               <button type="button" className="btn btn-primary" onClick={start} disabled={!chords.length || !!errors.length}>
@@ -249,29 +252,33 @@ export function SoloMode() {
                     <strong>{t(`groove.${g}`)}</strong>
                     <span id={`feel-${g}`} className="small">{t(`feel.${g}`)}</span>
                   </span>
+                  <GrooveMotif groove={g} />
                 </label>
               ))}
             </div>
           </div>
           {shownChord && shownScale && !errors.length ? (
             <div className="solo-now">
-              <div>
-                <div className="muted small">{t('solo.now')}</div>
-                <div className="target-chord">{chordName(shownChord)}</div>
-                <div className="roman">{formatRoman(numerals[chordIdx])}</div>
+              <div className="solo-current">
+                <div className="field-label">{t('solo.now')} <span className="roman">{formatRoman(numerals[chordIdx])}</span></div>
+                <div className="target-chord"><ChordSymbol chord={shownChord} text={chordName(shownChord)} /></div>
               </div>
               <div className="solo-scale">
-                <div className="muted small">{t('solo.scale')}</div>
+                <div className="field-label">{t('solo.scale')}</div>
                 <div className="scale-name">
                   {prettyNote(shownScale.root)} {t(`scale.${shownScale.scale}`)}
                 </div>
-                <div className="scale-notes">{shownScale.notes.map(prettyNote).join(' ')}</div>
+                <div className="scale-notes">
+                  {shownScale.notes.map((note) => (
+                    <span key={prettyNote(note)}>{prettyNote(note)}</span>
+                  ))}
+                </div>
                 {borrowedLabel(shownChord, key.tonic, t) && <span className="borrowed-tag">{borrowedLabel(shownChord, key.tonic, t)}</span>}
               </div>
               {nextChord && (
                 <div className="solo-next">
-                  <div className="muted small">{t('solo.next')}</div>
-                  <div className="next-chord">{chordName(nextChord)}</div>
+                  <div className="field-label">{t('solo.next')}</div>
+                  <div className="next-chord"><ChordSymbol chord={nextChord} text={chordName(nextChord)} /></div>
                 </div>
               )}
             </div>
@@ -292,6 +299,7 @@ export function SoloMode() {
           )}
           <div className="solo-feedback">
             <span className="legend">
+              {so.guides && <span className="legend-item legend-root">{t('solo.root')}</span>}
               <span className="legend-item legend-chord">{t('solo.chordTone')}</span>
               <span className="legend-item legend-scale">{t('solo.scaleTone')}</span>
               <span className="legend-item legend-outside">{t('solo.outside')}</span>
@@ -307,7 +315,7 @@ export function SoloMode() {
           </div>
         </section>
 
-        <section className="panel setup">
+        <section className="panel setup solo-setup">
           <h2 className="panel-title"><Icon name="settings" /> {t('solo.settings')}</h2>
           <label className="field">
             <span className="field-label">{t('prog.progression')}</span>
@@ -337,7 +345,7 @@ export function SoloMode() {
               <span className="hint" id="solo-chart-hint">{t('solo.customHint')}</span>
             </div>
           )}
-          <div className="row wrap">
+          <div className="row timing">
             <label className="field-inline">
               <span className="muted">{t('common.tempo')}</span>
               <input
@@ -361,7 +369,7 @@ export function SoloMode() {
               </select>
             </label>
           </div>
-          <div className="row wrap">
+          <div className="row switches">
             {hasNumerals && (
               <label className="toggle">
                 <input type="checkbox" checked={so.sevenths} onChange={(e) => set({ sevenths: e.target.checked })} />
@@ -380,6 +388,8 @@ export function SoloMode() {
               <input type="checkbox" checked={so.guides} onChange={(e) => set({ guides: e.target.checked })} />
               <span>{t('solo.guides')}</span>
             </label>
+          </div>
+          <div className="row">
             <label className="field-inline">
               <span className="muted">{t('solo.backing')}</span>
               <select value={so.backingPreset} onChange={(e) => set({ backingPreset: e.target.value as PresetId })}>
@@ -395,25 +405,33 @@ export function SoloMode() {
         </section>
 
         <section className="panel solo-summary">
-          <h2 className="panel-title">{t('solo.summaryTitle')}</h2>
-          {summaries.length ? (
-            <ul className="summaries">
-              {summaries.map((s) => (
-                <li key={s.loop}>
-                  <strong>{t('solo.loopN', { n: s.loop })}</strong>{' '}
-                  {s.strongChordTonePct === null
-                    ? t('solo.noStrong', { notes: s.notes })
-                    : t('solo.summary', {
-                        pct: s.strongChordTonePct,
-                        strong: s.strongChordTones,
-                        total: s.strongNotes,
-                        chord: s.chordTones,
-                        scale: s.scaleTones,
-                        outside: s.outside,
-                      })}
-                </li>
-              ))}
-            </ul>
+          <h2 className="panel-title"><Icon name="stats" /> {t('solo.summaryTitle')}</h2>
+          {latest ? (
+            <details>
+              <summary>
+                {t('solo.loopN', { n: latest.loop })}{' '}
+                {latest.strongChordTonePct === null
+                  ? t('solo.noStrong', { notes: latest.notes })
+                  : t('solo.latest', { pct: latest.strongChordTonePct, strong: latest.strongChordTones, total: latest.strongNotes })}
+              </summary>
+              <ul className="summaries">
+                {summaries.map((s) => (
+                  <li key={s.loop}>
+                    <strong>{t('solo.loopN', { n: s.loop })}</strong>{' '}
+                    {s.strongChordTonePct === null
+                      ? t('solo.noStrong', { notes: s.notes })
+                      : t('solo.summary', {
+                          pct: s.strongChordTonePct,
+                          strong: s.strongChordTones,
+                          total: s.strongNotes,
+                          chord: s.chordTones,
+                          scale: s.scaleTones,
+                          outside: s.outside,
+                        })}
+                  </li>
+                ))}
+              </ul>
+            </details>
           ) : (
             <p className="muted small">{t('solo.noSummary')}</p>
           )}

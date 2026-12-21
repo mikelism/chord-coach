@@ -3,6 +3,7 @@ import { BEATS_PER_BAR, MAX_CHORD_BEATS, MIN_CHORD_BEATS, chordStarts, totalLoop
 import { useApp } from '../state/AppContext';
 import type { Chord } from '../theory/chords';
 import { formatRoman, type RomanChord } from '../theory/roman';
+import { ChordSymbol } from './ChordSymbol';
 
 interface TimelineProps {
   chords: readonly Chord[];
@@ -51,14 +52,21 @@ function clamp(beats: number) {
   return Math.max(MIN_CHORD_BEATS, Math.min(MAX_CHORD_BEATS, beats));
 }
 
-function BarRuler({ base, rowBeats, activeBeat }: { base: number; rowBeats: number; activeBeat: number }) {
+interface RulerProps {
+  base: number;
+  rowBeats: number;
+  activeBeat: number;
+  total: number;
+}
+
+function BarRuler({ base, rowBeats, activeBeat, total }: RulerProps) {
   const { t } = useApp();
   return (
     <div className="timeline-ruler">
       {Array.from({ length: rowBeats / BEATS_PER_BAR }, (_, bar) => {
         const start = base + bar * BEATS_PER_BAR;
         return (
-          <div className="timeline-bar" key={bar}>
+          <div className="timeline-bar" key={bar} data-short={total - start === 1}>
             <strong>{t('timeline.barNumber', { n: start / BEATS_PER_BAR + 1 })}</strong>
             {[1, 2, 3, 4].map((n) => (
               <span key={n} className="timeline-tick" aria-current={activeBeat === start + n - 1 ? 'step' : undefined}>
@@ -169,7 +177,7 @@ export function SoloTimeline({
         const handle = drag && segments.find((segment) => segment.index === drag.index && segment.last);
         return (
           <div className="timeline-row" key={row}>
-            <BarRuler base={base} rowBeats={rowBeats} activeBeat={activeBeat} />
+            <BarRuler base={base} rowBeats={rowBeats} activeBeat={activeBeat} total={total} />
             <div className="timeline-track" style={{ gridTemplateColumns: `repeat(${rowBeats}, minmax(0, 1fr))` }}>
               {segments.map(({ index, offset, width, first, last }) => {
                 const name = chordName(chords[index]);
@@ -184,7 +192,7 @@ export function SoloTimeline({
                     {first ? (
                       <>
                         <span className="roman">{formatRoman(numerals[index])}</span>
-                        <span className="chord-name">{name}</span>
+                        <span className="chord-name"><ChordSymbol chord={chords[index]} text={name} /></span>
                         <span className="timeline-len" aria-hidden="true">{length}</span>
                       </>
                     ) : <span aria-hidden="true">↳</span>}
@@ -198,6 +206,14 @@ export function SoloTimeline({
                   </div>
                 );
               })}
+              {row === rows.length - 1 && (
+                <svg className="timeline-repeat" aria-hidden="true" viewBox="0 0 15 20"
+                  style={{ left: percent(total - base) }}>
+                  <path fill="currentColor" d="M7 0h1.5v20H7zM11 0h4v20h-4z" />
+                  <circle cx="2.5" cy="6" r="2" fill="currentColor" />
+                  <circle cx="2.5" cy="14" r="2" fill="var(--signal)" />
+                </svg>
+              )}
               {handle && (
                 <span className="timeline-tooltip" data-bar-aligned={(handle.offset + handle.width) % BEATS_PER_BAR === 0}
                   style={{ left: `clamp(5.5rem, ${percent(handle.offset + handle.width)}, 100% - 5.5rem)` }}>

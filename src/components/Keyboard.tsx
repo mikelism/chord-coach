@@ -78,6 +78,10 @@ const PianoKey = memo(function PianoKey({ k, fill, outline, dot, shortcut, label
   return (
     <g>
       <rect data-midi={k.midi} className={cls} x={k.x + 0.5} y={0} width={k.w - 1} height={k.h} rx={k.black ? 2.5 : 3.5} />
+      {k.black && (
+        <path d={`M${k.x + 2} 70V3Q${k.x + 2} 2 ${k.x + 3} 2h8`}
+          fill="none" stroke="white" strokeOpacity=".16" strokeWidth=".7" pointerEvents="none" />
+      )}
       {shortcut && (
         <text
           className={`shortcut ${k.black ? 'on-black' : ''} ${fill ? 'on-fill' : ''}`}
@@ -186,16 +190,20 @@ function KeyboardImpl({
     >
       <defs>
         <linearGradient id="ivory" x2="0" y2="1">
-          <stop stopColor="#bdbdb9" />
-          <stop offset=".09" stopColor="#e8e6e0" />
-          <stop offset=".94" stopColor="#fffef8" />
-          <stop offset=".96" stopColor="#cccac5" />
+          <stop stopColor="#aaa79b" />
+          <stop offset=".1" stopColor="#F6F1E5" />
+          <stop offset=".94" stopColor="#EDE5D4" />
+          <stop offset=".955" stopColor="#fff9ee" />
+          <stop offset=".97" stopColor="#c8bfae" />
+          <stop offset="1" stopColor="#b5ac99" />
         </linearGradient>
         <linearGradient id="ebony" x2="0" y2="1">
-          <stop stopColor="#090a0c" />
-          <stop offset=".87" stopColor="#25292e" />
-          <stop offset=".9" stopColor="#43464b" />
-          <stop offset="1" stopColor="#0a0b0d" />
+          <stop stopColor="#0C1211" />
+          <stop offset=".06" stopColor="#1B2321" />
+          <stop offset=".88" stopColor="#0C1211" />
+          <stop offset=".9" stopColor="#38403e" />
+          <stop offset=".94" stopColor="#1B2321" />
+          <stop offset="1" stopColor="#080e0c" />
         </linearGradient>
       </defs>
       {whiteKeys.map(renderKey)}

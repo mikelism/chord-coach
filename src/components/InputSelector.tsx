@@ -6,7 +6,7 @@ import { Icon } from './Icon';
 export function InputSelector() {
   const { settings, update, t } = useApp();
   return (
-    <div className="io-group">
+    <div className="io-group input-controls">
       <div className="input-selector" role="group" aria-label={t('input.label')}>
         {(['computer', 'midi'] as const).map((mode) => (
           <button key={mode} type="button" aria-pressed={settings.inputMode === mode}

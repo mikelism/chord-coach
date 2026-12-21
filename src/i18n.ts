@@ -11,6 +11,9 @@ const no = {
   'mode.progressions': 'Progresjoner',
   'mode.borrowed': 'Lånte akkorder',
   'mode.solo': 'Solo',
+  'mode.circleShort': 'Sirkel',
+  'mode.borrowedShort': 'Lånte',
+  'solo.root': 'Grunntone',
   'lang.label': 'Språk',
 
   'key.label': 'Toneart',
@@ -39,6 +42,8 @@ const no = {
   'preset.organ': 'Orgel',
 
   'keyboard.title': 'Klaviatur',
+  'keyboard.lower': 'Vis lavere toner',
+  'keyboard.higher': 'Vis høyere toner',
   'keyboard.touch': 'Spill direkte på tangentene.',
   'keyboard.space': 'Mellomrom',
   'keyboard.octave': 'Oktav',
@@ -189,6 +194,7 @@ const no = {
   'solo.liveStats': 'Denne runden: {notes} toner, {pct}% akkordtoner på tunge slag',
   'solo.summaryTitle': 'Oppsummering per runde',
   'solo.loopN': 'Runde {n}:',
+  'solo.latest': '{pct}% akkordtoner på tunge slag ({strong}/{total})',
   'solo.summary': '{pct}% akkordtoner på tunge slag ({strong}/{total}). Akkordtoner {chord}, skalatoner {scale}, spenning {outside}.',
   'solo.noStrong': '{notes} toner, ingen på tunge slag (1 og 3).',
   'solo.noSummary': 'Start loopen og spill. Etter hver runde kommer en oppsummering her.',
@@ -223,6 +229,9 @@ const en: Record<TKey, string> = {
   'mode.progressions': 'Progressions',
   'mode.borrowed': 'Borrowed chords',
   'mode.solo': 'Solo',
+  'mode.circleShort': 'Circle',
+  'mode.borrowedShort': 'Borrowed',
+  'solo.root': 'Root',
   'lang.label': 'Language',
 
   'key.label': 'Key',
@@ -251,6 +260,8 @@ const en: Record<TKey, string> = {
   'preset.organ': 'Organ',
 
   'keyboard.title': 'Keyboard',
+  'keyboard.lower': 'Show lower notes',
+  'keyboard.higher': 'Show higher notes',
   'keyboard.touch': 'Tap the piano keys to play.',
   'keyboard.space': 'Space',
   'keyboard.octave': 'Octave',
@@ -401,6 +412,7 @@ const en: Record<TKey, string> = {
   'solo.liveStats': 'This pass: {notes} notes, {pct}% chord tones on strong beats',
   'solo.summaryTitle': 'Summary per pass',
   'solo.loopN': 'Pass {n}:',
+  'solo.latest': '{pct}% chord tones on strong beats ({strong}/{total})',
   'solo.summary': '{pct}% chord tones on strong beats ({strong}/{total}). Chord tones {chord}, scale tones {scale}, tension {outside}.',
   'solo.noStrong': '{notes} notes, none on strong beats (1 and 3).',
   'solo.noSummary': 'Start the loop and play. A summary appears here after every pass.',
