@@ -185,6 +185,7 @@ export function SoloTimeline({
                       <>
                         <span className="roman">{formatRoman(numerals[index])}</span>
                         <span className="chord-name">{name}</span>
+                        <span className="timeline-len" aria-hidden="true">{length}</span>
                       </>
                     ) : <span aria-hidden="true">↳</span>}
                     {last && (

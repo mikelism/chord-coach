@@ -12,6 +12,7 @@ const storageKey = 'chord-coach:settings';
 const advance = (ms: number) => act(() => { vi.advanceTimersByTime(ms); });
 const lengthOf = (name: string) => screen.getByRole('slider', { name: 'Length of ' + name });
 const values = () => [...document.querySelectorAll('.timeline-handle')].map((el) => Number(el.getAttribute('aria-valuenow')));
+const badges = () => [...document.querySelectorAll('.timeline-len')].map((el) => el.textContent);
 
 function renderSolo(solo: Partial<Settings['solo']> = {}, lang = 'en') {
   localStorage.setItem(storageKey, JSON.stringify({ mode: 'solo', monitor: false, lang, solo }));
@@ -59,6 +60,7 @@ describe('Solo timeline', () => {
     expect(lengthOf('G7').closest('.timeline-continuation')).toBeTruthy();
     fireEvent.pointerUp(slider, { pointerId: 1 });
     expect(document.querySelector('.timeline-tooltip')).toBeNull();
+    expect(badges()).toEqual(['6', '4', '4', '4']);
     advance(220);
     expect(JSON.parse(localStorage.getItem(storageKey)!).solo.chordBeats).toEqual([6, 4, 4, 4]);
 
@@ -78,6 +80,7 @@ describe('Solo timeline', () => {
     expect(JSON.parse(localStorage.getItem(storageKey)!).solo.chordBeats).toEqual([2, 4, 4, 4]);
     fireEvent.click(screen.getByText('Reset lengths'));
     expect(values()).toEqual([4, 4, 4, 4]);
+    expect(badges()).toEqual(['4', '4', '4', '4']);
     expect(screen.getByText('4 bars · 16 beats').dataset.barAligned).toBe('true');
     advance(220);
     expect(JSON.parse(localStorage.getItem(storageKey)!).solo.chordBeats).toEqual([]);
@@ -88,6 +91,7 @@ describe('Solo timeline', () => {
     const step = (key: string, value: number, shiftKey = false) => {
       expect(fireEvent.keyDown(lengthOf('Cmaj7'), { key, shiftKey })).toBe(false);
       expect(lengthOf('Cmaj7').getAttribute('aria-valuenow')).toBe(String(value));
+      expect(badges()).toEqual(['4', '4', String(value)]);
       expect(document.activeElement).toBe(lengthOf('Cmaj7'));
     };
     step('ArrowRight', 5);

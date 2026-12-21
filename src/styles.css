@@ -1101,8 +1101,24 @@ table.stats td {
   overflow: hidden;
   pointer-events: none;
 }
-.timeline-chord .roman { font-size: 14px; }
+.timeline-chord .roman { font-size: 14px; max-width: calc(100% - 60px); }
 .timeline-chord .chord-name { font-size: 18px; }
+
+.timeline-len {
+  position: absolute;
+  z-index: 2;
+  top: 5px;
+  right: 26px;
+  width: 22px;
+  border-radius: 5px;
+  background: var(--bg-2);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 18px;
+  text-align: center;
+  pointer-events: none;
+}
 
 .timeline-handle {
   position: absolute;
@@ -1176,12 +1192,13 @@ table.stats td {
   .timeline-header .btn { max-width: 86px; }
 }
 @container (max-width: 105px) {
-  .timeline-chord .chord-name, .timeline-chord .roman { margin-left: 4px; max-width: calc(100% - 21px); }
-  .timeline-chord .chord-name { font-size: 14px; }
+  .timeline-chord .roman { margin-left: 4px; max-width: calc(100% - 49px); }
+  .timeline-chord .chord-name { margin-left: 4px; max-width: calc(100% - 21px); font-size: 14px; }
+  .timeline-len { right: 20px; }
   .timeline-handle { width: 20px; }
 }
 @container (max-width: 76px) {
-  .timeline-chord .roman { display: none; }
+  .timeline-chord .roman, .timeline-len { display: none; }
   .timeline-chord .chord-name {
     margin: 0 auto 13px;
     max-width: 100%;
