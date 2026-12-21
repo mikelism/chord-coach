@@ -145,12 +145,15 @@ export function transposeDown(note: SpelledNote, interval: Interval): SpelledNot
 }
 
 const DEGREE_SEMIS = [0, 2, 4, 5, 7, 9, 11];
+const IV_CACHE = new Map<string, Interval>();
 
 /**
  * Parse an interval name in chord-degree notation: "1", "b3", "3", "#4", "b5",
  * "5", "#5", "b6", "6", "bb7", "b7", "7", "b9", "9", "#9", "11", "#11", "b13", "13".
  */
 export function iv(name: string): Interval {
+  const cached = IV_CACHE.get(name);
+  if (cached) return cached;
   const m = /^(bb|b|##|#)?(\d+)$/.exec(name);
   if (!m) throw new Error(`Invalid interval: ${name}`);
   const degree = Number(m[2]);
@@ -158,7 +161,9 @@ export function iv(name: string): Interval {
   const steps = degree - 1;
   const octaves = Math.floor(steps / 7);
   const base = DEGREE_SEMIS[steps % 7] + 12 * octaves;
-  return { steps, semis: base + accFromString(m[1]) };
+  const parsed: Interval = { steps, semis: base + accFromString(m[1]) };
+  IV_CACHE.set(name, parsed);
+  return parsed;
 }
 
 /** Interval between two spelled notes going upward (within an octave). */

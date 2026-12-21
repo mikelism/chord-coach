@@ -3,6 +3,7 @@
  * the side panel shows the key signature, scale and diatonic chords.
  */
 import { useMemo, useState } from 'react';
+import { ChordSymbol } from '../components/ChordSymbol';
 import { useApp } from '../state/AppContext';
 import { KeyboardDock } from '../components/KeyboardDock';
 import type { Dot, Fill } from '../components/Keyboard';
@@ -111,11 +112,14 @@ export function CircleMode() {
       <div className="mode-body circle-layout">
         <section className="panel circle-panel">
           <svg className="circle" viewBox={`0 0 ${SIZE} ${SIZE}`} role="group" aria-label={t('circle.title')}>
+            <circle className="dial-rim" cx={C} cy={C} r={R_OUT + 6} />
             {CIRCLE_MAJOR.map((name, i) => {
               const a1 = i * step - step / 2;
               const a2 = a1 + step;
               const majorKey: Key = { tonic: n(name), mode: 'major' };
               const minorKey: Key = { tonic: n(CIRCLE_MINOR[i]), mode: 'minor' };
+              const distance = Math.abs(i - selectedIndex);
+              const neighbor = distance === 1 || distance === 11;
               const selMajor = key.mode === 'major' && i === selectedIndex;
               const selMinor = key.mode === 'minor' && i === selectedIndex;
               const [mx, my] = polar((R_OUT + R_MID) / 2, i * step);
@@ -127,7 +131,7 @@ export function CircleMode() {
                   <path
                     d={wedge(R_MID, R_OUT, a1, a2)}
                     className={`wedge wedge-major ${selMajor ? 'wedge-selected' : ''} ${
-                      Math.abs(i - selectedIndex) % 11 <= 1 && key.mode === 'major' && !selMajor ? 'wedge-near' : ''
+                      neighbor && key.mode === 'major' ? 'wedge-near' : ''
                     }`}
                     onClick={() => setKey(majorKey)}
                     tabIndex={0}
@@ -140,7 +144,9 @@ export function CircleMode() {
                   />
                   <path
                     d={wedge(R_IN, R_MID, a1, a2)}
-                    className={`wedge wedge-minor ${selMinor ? 'wedge-selected' : ''}`}
+                    className={`wedge wedge-minor ${selMinor ? 'wedge-selected' : ''} ${
+                      neighbor && key.mode === 'minor' ? 'wedge-near' : ''
+                    }`}
                     onClick={() => setKey(minorKey)}
                     tabIndex={0}
                     onKeyDown={(e) => {
@@ -164,6 +170,11 @@ export function CircleMode() {
               );
             })}
             <circle cx={C} cy={C} r={R_IN - 4} className="circle-hub" />
+            {Array.from({ length: 60 }, (_, i) => {
+              const [x1, y1] = polar(R_IN - (i % 5 ? 13 : 17), i * 6);
+              const [x2, y2] = polar(R_IN - 10, i * 6);
+              return <line key={i} className="dial-tick" x1={x1} y1={y1} x2={x2} y2={y2} />;
+            })}
             <text x={C} y={C - 4} textAnchor="middle" className="hub-key">
               {prettyNote(key.tonic)}
               {key.mode === 'minor' ? 'm' : ''}
@@ -175,7 +186,7 @@ export function CircleMode() {
           <p className="hint">{t('circle.hint')}</p>
         </section>
 
-        <section className="panel">
+        <section className="panel circle-info">
           <h2 className="panel-title">{keyLabel(key, t)}</h2>
           <dl className="facts">
             <dt>{t('circle.signature')}</dt>
@@ -221,7 +232,7 @@ export function CircleMode() {
                 onClick={() => play(c)}
               >
                 <span className="roman">{chordToRoman(c, key.tonic).text}</span>
-                <span className="chord-name">{chordName(c)}</span>
+                <span className="chord-name"><ChordSymbol chord={c} text={chordName(c)} /></span>
               </button>
             ))}
           </div>

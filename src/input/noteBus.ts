@@ -19,40 +19,39 @@ export class NoteBus {
   private sustained = new Set<number>();
   private pedal = false;
   private listeners = new Set<Listener>();
+  private priorityEventListeners = new Set<EventListener>();
   private eventListeners = new Set<EventListener>();
   private snapshot: number[] = [];
   private heldSnapshot: number[] = [];
 
-  noteOn(note: number, velocity: number, source: NoteSource): void {
-    const now = performance.now();
+  noteOn(note: number, velocity: number, source: NoteSource, time: number = performance.now()): void {
     if (this.held.has(note) || this.sustained.has(note)) {
       // Re-strike: stop the sounding copy first so the synth retriggers.
       this.sustained.delete(note);
-      this.emit({ type: 'off', note, time: now });
+      this.emit({ type: 'off', note, time });
     }
     this.held.set(note, { velocity, source });
-    this.emit({ type: 'on', note, velocity, source, time: now });
+    this.emit({ type: 'on', note, velocity, source, time });
     this.changed();
   }
 
-  noteOff(note: number): void {
+  noteOff(note: number, time: number = performance.now()): void {
     if (!this.held.has(note)) return;
     this.held.delete(note);
     if (this.pedal) {
       this.sustained.add(note);
     } else {
-      this.emit({ type: 'off', note, time: performance.now() });
+      this.emit({ type: 'off', note, time });
     }
     this.changed();
   }
 
-  setPedal(down: boolean): void {
+  setPedal(down: boolean, time: number = performance.now()): void {
     if (down === this.pedal) return;
     this.pedal = down;
-    const now = performance.now();
-    this.emit({ type: 'pedal', down, time: now });
+    this.emit({ type: 'pedal', down, time });
     if (!down) {
-      for (const note of this.sustained) this.emit({ type: 'off', note, time: now });
+      for (const note of this.sustained) this.emit({ type: 'off', note, time });
       this.sustained.clear();
     }
     this.changed();
@@ -91,12 +90,14 @@ export class NoteBus {
     return () => this.listeners.delete(fn);
   };
 
-  onEvent(fn: EventListener): () => void {
-    this.eventListeners.add(fn);
-    return () => this.eventListeners.delete(fn);
+  onEvent(fn: EventListener, options?: { priority?: boolean }): () => void {
+    const set = options?.priority ? this.priorityEventListeners : this.eventListeners;
+    set.add(fn);
+    return () => set.delete(fn);
   }
 
   private emit(e: NoteEvent): void {
+    for (const fn of this.priorityEventListeners) fn(e);
     for (const fn of this.eventListeners) fn(e);
   }
 

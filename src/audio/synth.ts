@@ -13,6 +13,32 @@ interface Voice {
   release(when: number): void;
 }
 
+const LIMITER_THRESHOLD = 0.72;
+const LIMITER_SAMPLES = 2049;
+const LIMITER_HEADROOM_SCALE = 2;
+
+/**
+ * Zero-latency soft-knee limiter mapped over input [-2, 2] (with 0.5x master pre-gain):
+ * exact unity gain up to +/-0.72, C1-smooth tanh ceiling up to +/-1.0 across +6 dB of overload.
+ */
+function makeSoftLimiterCurve(): Float32Array<ArrayBuffer> {
+  const curve = new Float32Array(new ArrayBuffer(LIMITER_SAMPLES * 4));
+  const mid = (LIMITER_SAMPLES - 1) / 2;
+  const headroom = 1 - LIMITER_THRESHOLD;
+  for (let i = 0; i < LIMITER_SAMPLES; i++) {
+    const x = ((i - mid) / mid) * LIMITER_HEADROOM_SCALE;
+    const ax = Math.abs(x);
+    if (ax <= LIMITER_THRESHOLD) {
+      curve[i] = x;
+    } else {
+      curve[i] = Math.sign(x) * (LIMITER_THRESHOLD + headroom * Math.tanh((ax - LIMITER_THRESHOLD) / headroom));
+    }
+  }
+  return curve;
+}
+
+const SOFT_LIMITER_CURVE = makeSoftLimiterCurve();
+
 function holdParam(param: AudioParam, when: number): void {
   const p = param as AudioParam & { cancelAndHoldAtTime?: (t: number) => void };
   if (typeof p.cancelAndHoldAtTime === 'function') {
@@ -33,9 +59,10 @@ function createEp(ctx: AudioContext, out: AudioNode, midi: number, velocity: num
   const f = midiToFrequency(midi);
   const v = velocityGain(velocity);
   const amp = ctx.createGain();
+  amp.gain.value = 0;
   amp.gain.setValueAtTime(0, t);
   const peak = 0.22 * v;
-  amp.gain.linearRampToValueAtTime(peak, t + 0.004);
+  amp.gain.linearRampToValueAtTime(peak, t + 0.002);
   const decay = Math.max(0.8, 4.2 - (midi - 36) * 0.05);
   amp.gain.exponentialRampToValueAtTime(peak * 0.25, t + decay * 0.35);
   amp.gain.exponentialRampToValueAtTime(0.0001, t + decay);
@@ -65,32 +92,55 @@ function createEp(ctx: AudioContext, out: AudioNode, midi: number, velocity: num
   const oscs = [carrier, mod, tine];
   oscs.forEach((o) => o.start(t));
   const end = t + decay + 0.05;
-  oscs.forEach((o) => o.stop(end));
+  let stopped = false;
+  const stopOscs = (when: number) => {
+    if (stopped) return;
+    stopped = true;
+    oscs.forEach((o) => {
+      try {
+        o.stop(when);
+      } catch {
+        /* already stopped */
+      }
+    });
+  };
+  carrier.onended = () => {
+    amp.disconnect();
+  };
+  const autoStop =
+    typeof window !== 'undefined'
+      ? window.setTimeout(() => stopOscs(Math.max(end, ctx.currentTime)), Math.max(0, (end - ctx.currentTime) * 1000) + 50)
+      : null;
+
   return {
     release(when) {
+      if (autoStop !== null) window.clearTimeout(autoStop);
+      if (stopped) return;
       holdParam(amp.gain, when);
-      amp.gain.setTargetAtTime(0, when, 0.07);
-      oscs.forEach((o) => {
-        try {
-          o.stop(Math.min(end, when + 0.6));
-        } catch {
-          /* already stopped */
-        }
-      });
+      amp.gain.setTargetAtTime(0, when, 0.06);
+      stopOscs(Math.min(end, when + 0.45));
     },
   };
 }
 
-function createPad(ctx: AudioContext, out: AudioNode, midi: number, velocity: number, t: number): Voice {
+function createPad(ctx: AudioContext, out: AudioNode, midi: number, velocity: number, t: number, live = false): Voice {
   const f = midiToFrequency(midi);
   const v = velocityGain(velocity);
+  const peak = 0.09 * v;
   const amp = ctx.createGain();
+  amp.gain.value = 0;
   amp.gain.setValueAtTime(0, t);
-  amp.gain.linearRampToValueAtTime(0.09 * v, t + 0.25);
+  if (live) {
+    // Soft but immediate onset when monitoring live MIDI, then swell to full level.
+    amp.gain.linearRampToValueAtTime(peak * 0.45, t + 0.018);
+    amp.gain.linearRampToValueAtTime(peak, t + 0.16);
+  } else {
+    amp.gain.linearRampToValueAtTime(peak, t + 0.22);
+  }
   const filter = ctx.createBiquadFilter();
   filter.type = 'lowpass';
-  filter.frequency.setValueAtTime(400, t);
-  filter.frequency.linearRampToValueAtTime(1600 + 800 * v, t + 0.6);
+  filter.frequency.setValueAtTime(live ? 750 : 400, t);
+  filter.frequency.linearRampToValueAtTime(1600 + 800 * v, t + (live ? 0.35 : 0.6));
   filter.Q.value = 0.7;
   filter.connect(amp).connect(out);
   const oscs = [-6, 6].map((cents) => {
@@ -110,11 +160,23 @@ function createPad(ctx: AudioContext, out: AudioNode, midi: number, velocity: nu
   sub.connect(subGain).connect(filter);
   sub.start(t);
   oscs.push(sub);
+  oscs[0].onended = () => {
+    amp.disconnect();
+  };
+  let released = false;
   return {
     release(when) {
+      if (released) return;
+      released = true;
       holdParam(amp.gain, when);
       amp.gain.setTargetAtTime(0, when, 0.35);
-      oscs.forEach((o) => o.stop(when + 2));
+      oscs.forEach((o) => {
+        try {
+          o.stop(when + 2);
+        } catch {
+          /* already stopped */
+        }
+      });
     },
   };
 }
@@ -123,8 +185,9 @@ function createOrgan(ctx: AudioContext, out: AudioNode, midi: number, velocity: 
   const f = midiToFrequency(midi);
   const v = 0.6 + 0.4 * (velocity / 127);
   const amp = ctx.createGain();
+  amp.gain.value = 0;
   amp.gain.setValueAtTime(0, t);
-  amp.gain.linearRampToValueAtTime(0.1 * v, t + 0.01);
+  amp.gain.linearRampToValueAtTime(0.1 * v, t + 0.003);
   amp.connect(out);
   const partials: [number, number][] = [
     [0.5, 0.5],
@@ -143,22 +206,45 @@ function createOrgan(ctx: AudioContext, out: AudioNode, midi: number, velocity: 
     o.start(t);
     return o;
   });
+  oscs[0].onended = () => {
+    amp.disconnect();
+  };
+  let released = false;
   return {
     release(when) {
+      if (released) return;
+      released = true;
       holdParam(amp.gain, when);
       amp.gain.setTargetAtTime(0, when, 0.03);
-      oscs.forEach((o) => o.stop(when + 0.3));
+      oscs.forEach((o) => {
+        try {
+          o.stop(when + 0.3);
+        } catch {
+          /* already stopped */
+        }
+      });
     },
   };
 }
 
-const CREATORS: Record<PresetId, typeof createEp> = { ep: createEp, pad: createPad, organ: createOrgan };
+type VoiceCreator = (ctx: AudioContext, out: AudioNode, midi: number, velocity: number, t: number, live?: boolean) => Voice;
+const CREATORS: Record<PresetId, VoiceCreator> = { ep: createEp, pad: createPad, organ: createOrgan };
+
+function createAudioContext(Ctor: typeof AudioContext): AudioContext {
+  // Request the smallest hardware audio buffer the OS/driver supports; fall back to 'interactive'.
+  try {
+    return new Ctor({ latencyHint: 0 });
+  } catch {
+    return new Ctor({ latencyHint: 'interactive' });
+  }
+}
 
 export class Synth {
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
   private monitorBus: GainNode | null = null;
   private backingBus: GainNode | null = null;
+  private masterScale = 1;
   private voices = new Map<number, Voice>();
   preset: PresetId = 'ep';
   private volume = 0.8;
@@ -170,16 +256,21 @@ export class Synth {
       const Ctor: typeof AudioContext | undefined =
         window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
       if (!Ctor) return null;
-      const ctx = new Ctor({ latencyHint: 'interactive' });
-      const comp = ctx.createDynamicsCompressor();
-      comp.threshold.value = -14;
-      comp.knee.value = 12;
-      comp.ratio.value = 4;
-      comp.attack.value = 0.004;
-      comp.release.value = 0.2;
+      const ctx = createAudioContext(Ctor);
       const master = ctx.createGain();
-      master.gain.value = this.volume;
-      master.connect(comp).connect(ctx.destination);
+      // Soft-knee waveshaper protects against clipping with 0 ms lookahead (unlike DynamicsCompressorNode).
+      if (typeof ctx.createWaveShaper === 'function') {
+        this.masterScale = 1 / LIMITER_HEADROOM_SCALE;
+        master.gain.value = this.volume * this.masterScale;
+        const limiter = ctx.createWaveShaper();
+        limiter.curve = SOFT_LIMITER_CURVE;
+        limiter.oversample = 'none';
+        master.connect(limiter).connect(ctx.destination);
+      } else {
+        this.masterScale = 1;
+        master.gain.value = this.volume;
+        master.connect(ctx.destination);
+      }
       const monitorBus = ctx.createGain();
       monitorBus.connect(master);
       const backingBus = ctx.createGain();
@@ -190,7 +281,8 @@ export class Synth {
       this.monitorBus = monitorBus;
       this.backingBus = backingBus;
     }
-    if (this.ctx.state === 'suspended') void this.ctx.resume();
+    const state = this.ctx.state as string;
+    if (state !== 'running' && state !== 'closed') void this.ctx.resume();
     return this.ctx;
   }
 
@@ -203,9 +295,39 @@ export class Synth {
     return this.ctx ? this.ctx.currentTime : 0;
   }
 
+  /**
+   * Audio clock time corresponding to what is currently being heard at the output
+   * device (or at `eventPerformanceTime`, e.g. a MIDIMessageEvent.timeStamp).
+   * Compensates for baseLatency + outputLatency when available.
+   */
+  outputTime(eventPerformanceTime?: number): number {
+    const ctx = this.ctx;
+    if (!ctx) return this.now();
+    const perfNow = performance.now();
+    const validEventTime =
+      eventPerformanceTime !== undefined &&
+      eventPerformanceTime > 0 &&
+      Math.abs(perfNow - eventPerformanceTime) < 1000;
+    const ref = validEventTime ? eventPerformanceTime : perfNow;
+    const renderNow = this.now();
+    if (typeof ctx.getOutputTimestamp === 'function') {
+      const ts = ctx.getOutputTimestamp();
+      if (ts.contextTime && ts.contextTime > 0 && ts.performanceTime && ts.performanceTime > 0) {
+        const estimated = ts.contextTime + (ref - ts.performanceTime) / 1000;
+        return Math.min(renderNow, Math.max(0, estimated));
+      }
+    }
+    const base = typeof ctx.baseLatency === 'number' && Number.isFinite(ctx.baseLatency) ? ctx.baseLatency : 0;
+    const out = typeof ctx.outputLatency === 'number' && Number.isFinite(ctx.outputLatency) ? ctx.outputLatency : 0;
+    const lag = validEventTime ? Math.max(0, (perfNow - eventPerformanceTime) / 1000) : 0;
+    return Math.max(0, renderNow - base - out - lag);
+  }
+
   setVolume(v: number): void {
     this.volume = v;
-    if (this.master && this.ctx) this.master.gain.setTargetAtTime(v, this.ctx.currentTime, 0.02);
+    if (this.master && this.ctx) {
+      this.master.gain.setTargetAtTime(v * this.masterScale, this.ctx.currentTime, 0.02);
+    }
   }
 
   /** Live note for monitoring the player. */
@@ -213,7 +335,7 @@ export class Synth {
     const ctx = this.ensure();
     if (!ctx) return;
     this.noteOff(midi);
-    const voice = CREATORS[this.preset](ctx, this.monitorBus!, midi, velocity, ctx.currentTime);
+    const voice = CREATORS[this.preset](ctx, this.monitorBus!, midi, velocity, ctx.currentTime, true);
     this.voices.set(midi, voice);
   }
 

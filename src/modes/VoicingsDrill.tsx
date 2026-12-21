@@ -4,6 +4,7 @@
  * settle on a correct voicing.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { ChordSymbol } from '../components/ChordSymbol';
 import { useApp } from '../state/AppContext';
 import { useActiveNotes } from '../input/hooks';
 import { Icon } from '../components/Icon';
@@ -261,7 +262,7 @@ export function VoicingsDrill() {
               </div>
               <progress value={(index % steps.length) + 1} max={steps.length} aria-label={t('mode.voicings')} />
               <div className="target">
-                <div className="target-chord">{chordName(chord)}</div>
+                <div className="target-chord"><ChordSymbol chord={chord} text={chordName(chord)} /></div>
                 <div className="target-type">
                   {voicingLabel(step.type, t)}
                   <span className="formula">{degreeFormula(step.quality, step.type)}</span>
@@ -359,7 +360,7 @@ export function VoicingsDrill() {
 
         <details className="panel drill-stats">
           <summary>
-            <strong>{t('stats.title')}</strong>
+            <strong><Icon name="stats" /> {t('stats.title')}</strong>
             <span>{t('stats.solved')} <b>{totals.solved} / {totals.attempts}</b></span>
             <span>{t('stats.clean')} <b>{totals.attempts ? Math.round(totals.clean / totals.attempts * 100) + '%' : '–'}</b></span>
             <span>{t('stats.time')} <b>{totals.solved ? formatMs(totals.avgMs, settings.lang) : '–'}</b></span>

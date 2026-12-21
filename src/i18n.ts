@@ -11,6 +11,9 @@ const no = {
   'mode.progressions': 'Progresjoner',
   'mode.borrowed': 'Lånte akkorder',
   'mode.solo': 'Solo',
+  'mode.circleShort': 'Sirkel',
+  'mode.borrowedShort': 'Lånte',
+  'solo.root': 'Grunntone',
   'lang.label': 'Språk',
 
   'key.label': 'Toneart',
@@ -39,6 +42,8 @@ const no = {
   'preset.organ': 'Orgel',
 
   'keyboard.title': 'Klaviatur',
+  'keyboard.lower': 'Vis lavere toner',
+  'keyboard.higher': 'Vis høyere toner',
   'keyboard.touch': 'Spill direkte på tangentene.',
   'keyboard.space': 'Mellomrom',
   'keyboard.octave': 'Oktav',
@@ -153,6 +158,15 @@ const no = {
   'borrowed.explain':
     'Modal utveksling: akkorder hentet fra parallelle moduser på samme grunntone. iv, ♭VI, ♭III og ii° kommer fra moll (aeolisk), ♭VII og v fra mixolydisk.',
 
+  'timeline.barNumber': 'Takt {n}',
+  'timeline.bar': '{n} takt',
+  'timeline.bars': '{n} takter',
+  'timeline.beat': '{n} slag',
+  'timeline.beats': '{n} slag',
+  'timeline.length': 'Lengde på {chord}',
+  'timeline.hint': 'Dra høyre kant for å endre lengde',
+  'timeline.reset': 'Tilbakestill lengder',
+
   'solo.now': 'Nå',
   'solo.next': 'Neste',
   'solo.scale': 'Forslag til skala',
@@ -180,6 +194,7 @@ const no = {
   'solo.liveStats': 'Denne runden: {notes} toner, {pct}% akkordtoner på tunge slag',
   'solo.summaryTitle': 'Oppsummering per runde',
   'solo.loopN': 'Runde {n}:',
+  'solo.latest': '{pct}% akkordtoner på tunge slag ({strong}/{total})',
   'solo.summary': '{pct}% akkordtoner på tunge slag ({strong}/{total}). Akkordtoner {chord}, skalatoner {scale}, spenning {outside}.',
   'solo.noStrong': '{notes} toner, ingen på tunge slag (1 og 3).',
   'solo.noSummary': 'Start loopen og spill. Etter hver runde kommer en oppsummering her.',
@@ -214,6 +229,9 @@ const en: Record<TKey, string> = {
   'mode.progressions': 'Progressions',
   'mode.borrowed': 'Borrowed chords',
   'mode.solo': 'Solo',
+  'mode.circleShort': 'Circle',
+  'mode.borrowedShort': 'Borrowed',
+  'solo.root': 'Root',
   'lang.label': 'Language',
 
   'key.label': 'Key',
@@ -242,6 +260,8 @@ const en: Record<TKey, string> = {
   'preset.organ': 'Organ',
 
   'keyboard.title': 'Keyboard',
+  'keyboard.lower': 'Show lower notes',
+  'keyboard.higher': 'Show higher notes',
   'keyboard.touch': 'Tap the piano keys to play.',
   'keyboard.space': 'Space',
   'keyboard.octave': 'Octave',
@@ -356,6 +376,15 @@ const en: Record<TKey, string> = {
   'borrowed.explain':
     'Modal interchange: chords taken from parallel modes on the same tonic. iv, ♭VI, ♭III and ii° come from minor (aeolian), ♭VII and v from mixolydian.',
 
+  'timeline.barNumber': 'Bar {n}',
+  'timeline.bar': '{n} bar',
+  'timeline.bars': '{n} bars',
+  'timeline.beat': '{n} beat',
+  'timeline.beats': '{n} beats',
+  'timeline.length': 'Length of {chord}',
+  'timeline.hint': 'Drag right edge to resize',
+  'timeline.reset': 'Reset lengths',
+
   'solo.now': 'Now',
   'solo.next': 'Next',
   'solo.scale': 'Suggested scale',
@@ -383,6 +412,7 @@ const en: Record<TKey, string> = {
   'solo.liveStats': 'This pass: {notes} notes, {pct}% chord tones on strong beats',
   'solo.summaryTitle': 'Summary per pass',
   'solo.loopN': 'Pass {n}:',
+  'solo.latest': '{pct}% chord tones on strong beats ({strong}/{total})',
   'solo.summary': '{pct}% chord tones on strong beats ({strong}/{total}). Chord tones {chord}, scale tones {scale}, tension {outside}.',
   'solo.noStrong': '{notes} notes, none on strong beats (1 and 3).',
   'solo.noSummary': 'Start the loop and play. A summary appears here after every pass.',

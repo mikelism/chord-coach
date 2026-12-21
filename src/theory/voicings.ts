@@ -127,8 +127,13 @@ export interface VoicingCandidate {
   notes: number[];
 }
 
+const CANDIDATE_CACHE = new Map<string, VoicingCandidate[]>();
+
 /** Every realisation of a voicing type within a MIDI range. */
 export function voicingCandidates(chord: Chord, type: VoicingType, range: [number, number] = [36, 96]): VoicingCandidate[] {
+  const key = pcOf(chord.root) + '|' + chord.quality + '|' + type + '|' + range[0] + '|' + range[1];
+  const cached = CANDIDATE_CACHE.get(key);
+  if (cached) return cached;
   const templates = voicingTemplate(chord.quality, type);
   if (!templates) return [];
   const out: VoicingCandidate[] = [];
@@ -143,6 +148,7 @@ export function voicingCandidates(chord: Chord, type: VoicingType, range: [numbe
       }
     }
   }
+  CANDIDATE_CACHE.set(key, out);
   return out;
 }
 
@@ -165,7 +171,7 @@ export function generateVoicing(chord: Chord, type: VoicingType, near: number | 
       bestScore = score;
     }
   }
-  return best.notes;
+  return [...best.notes];
 }
 
 export type VoicingIssue = 'empty' | 'wrong-notes' | 'missing' | 'too-many' | 'order' | 'spread' | 'not-drop2' | 'ok';
@@ -341,5 +347,5 @@ export function closestCandidate(chord: Chord, type: VoicingType, held: readonly
       bestScore = score;
     }
   }
-  return best.notes;
+  return [...best.notes];
 }

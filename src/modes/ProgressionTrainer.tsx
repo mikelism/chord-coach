@@ -5,6 +5,7 @@
  * smoother voicing when there is one.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ChordSymbol } from '../components/ChordSymbol';
 import { useApp } from '../state/AppContext';
 import { useActiveNotes } from '../input/hooks';
 import { Icon } from '../components/Icon';
@@ -336,7 +337,7 @@ export function ProgressionTrainer({ variant }: Props) {
   return (
     <div className="mode">
       <div className="mode-body">
-        <section className="panel panel-main">
+        <section className="panel panel-main progression">
           <div className="row">
             <h2 className="panel-title">
               {t(variant === 'progressions' ? 'mode.progressions' : 'mode.borrowed')} · {keyLabel(key, t)}
@@ -355,7 +356,7 @@ export function ProgressionTrainer({ variant }: Props) {
                   className={`chord-card ${i === idx && !roundDone ? 'chord-card-current' : ''} chord-card-${r?.status ?? 'pending'}`}
                 >
                   <span className="roman">{formatRoman(effective[i])}</span>
-                  <span className="chord-name">{chordName(c)}</span>
+                  <span className="chord-name"><ChordSymbol chord={c} text={chordName(c)} /></span>
                   {label && <span className="borrowed-tag">{label}</span>}
                   {r?.movement !== null && r?.movement !== undefined && (
                     <span className="movement" title={t('prog.movementTitle')}>
@@ -403,20 +404,20 @@ export function ProgressionTrainer({ variant }: Props) {
             </div>
           )}
           <div className="row">
-            <button type="button" className="btn" onClick={playDemo} disabled={!chords.length}>
+            <button type="button" className="btn btn-primary" onClick={playDemo} disabled={!chords.length}>
               <Icon name="play" />
               {t('prog.playDemo')}
             </button>
             <button type="button" className="btn" onClick={resetRound}>
-              {t('prog.restart')}
+              <Icon name="reset" /> {t('prog.restart')}
             </button>
             {running ? (
-              <button type="button" className="btn btn-primary" onClick={stop}>
-                {t('common.stop')}
+              <button type="button" className="btn btn-transport" onClick={stop}>
+                <Icon name="stop" /> {t('common.stop')}
               </button>
             ) : (ps.metronome || ps.inTempo) && (
-              <button type="button" className="btn btn-primary" onClick={start} disabled={!chords.length}>
-                {t('common.start')}
+              <button type="button" className="btn btn-transport" onClick={start} disabled={!chords.length}>
+                <Icon name="play" /> {t('common.start')}
               </button>
             )}
             <span className="detected muted">
@@ -454,7 +455,7 @@ export function ProgressionTrainer({ variant }: Props) {
             </label>
           )}
           {variant === 'borrowed' && ps.source === 'mix' && (
-            <div className="field">
+            <div className="field borrowed-mix">
               <label className="field">
                 <span className="field-label">{t('borrowed.base')}</span>
                 <select

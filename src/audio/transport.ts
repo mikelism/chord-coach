@@ -39,9 +39,9 @@ export class Transport {
     this.timer = null;
   }
 
-  /** Current position in beats (negative during the count-in). */
+  /** Current audible position in beats (negative during the count-in). */
   beatNow(): number {
-    return beatAt(synth.now(), this.startTime, this.bpm);
+    return beatAt(synth.outputTime(), this.startTime, this.bpm);
   }
 
   beatOfTime(audioTime: number): number {

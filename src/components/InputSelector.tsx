@@ -1,3 +1,4 @@
+import { useCallback, useRef } from 'react';
 import { useApp } from '../state/AppContext';
 import { ALL_INPUTS, useMidi } from '../midi/useMidi';
 import { Icon } from './Icon';
@@ -5,7 +6,7 @@ import { Icon } from './Icon';
 export function InputSelector() {
   const { settings, update, t } = useApp();
   return (
-    <div className="io-group">
+    <div className="io-group input-controls">
       <div className="input-selector" role="group" aria-label={t('input.label')}>
         {(['computer', 'midi'] as const).map((mode) => (
           <button key={mode} type="button" aria-pressed={settings.inputMode === mode}
@@ -21,17 +22,27 @@ export function InputSelector() {
 
 function MidiControls() {
   const { settings, update, t } = useApp();
-  const midi = useMidi(settings.midiInput, settings.midiAuto, () => {
+  const ledRef = useRef<HTMLSpanElement>(null);
+  const pulseLed = useCallback(() => {
+    const el = ledRef.current;
+    if (!el || typeof el.animate !== 'function') return;
+    el.animate(
+      [{ transform: 'scale(1.45)', opacity: 1 }, { transform: 'scale(1)', opacity: 1 }],
+      { duration: 280, easing: 'ease-out' },
+    );
+  }, []);
+  const onConnected = useCallback(() => {
     if (!settings.midiAuto) update({ midiAuto: true });
-  });
+  }, [settings.midiAuto, update]);
+  const midi = useMidi(settings.midiInput, settings.midiAuto, onConnected, pulseLed);
   const { devices, status } = midi;
   const available = status === 'ready' && devices.length > 0;
   const disconnected = settings.midiInput !== ALL_INPUTS && !devices.some((d) => d.id === settings.midiInput);
   const retry = status === 'denied' || status === 'failed' || status === 'empty';
   return (
     <div className="midi-controls" aria-live="polite">
-      <span key={midi.lastActivity} aria-hidden="true"
-        className={`led ${available && !disconnected ? 'led-ready' : ''} ${midi.lastActivity ? 'led-flash' : ''}`} />
+      <span ref={ledRef} aria-hidden="true"
+        className={`led ${available && !disconnected ? 'led-ready' : ''}`} />
       {(status === 'idle' || retry) && (
         <button type="button" className="btn btn-small" onClick={midi.connect}>{t('midi.connect')}</button>
       )}
