@@ -1,21 +1,43 @@
 import { midiToFrequency } from '../theory/notes';
 import type { Chord } from '../theory/chords';
 import { chordIndexAt } from '../lib/timing';
-import { backingBeat, type Drum, type Groove } from './groove';
-import { makeKit } from './kit';
+import { backingBeat, type ChordWindow, type Drum, type Groove } from './groove';
+import { makeGrooveKit, makeKit } from './kit';
 import type { PresetId } from './synth';
 
 interface Arrangement {
   tempo: number;
   beatsPerChord: number;
+  chordBeats?: readonly number[];
   groove: Groove;
   backingPreset: PresetId;
   bass: boolean;
   drums: boolean;
 }
 
+/** Wrap the chart independently of the continuous four-bar drum phrase. */
+export function chordAtBeat(beat: number, count: number, beatsPerChord: number, lengths?: readonly number[]): {
+  index: number;
+  window?: ChordWindow;
+} {
+  if (!lengths?.length || lengths.length !== count || lengths.some((n) => !Number.isInteger(n) || n < 1)) {
+    return { index: chordIndexAt(beat, beatsPerChord, count) };
+  }
+  const total = lengths.reduce((sum, length) => sum + length, 0);
+  let into = beat % total;
+  let index = 0;
+  while (into >= lengths[index]) {
+    into -= lengths[index];
+    index++;
+  }
+  const chordBeats = lengths[index];
+  return { index, window: { beatsIntoChord: into, beatsLeft: chordBeats - into, chordBeats } };
+}
+
+type Kit = ReturnType<typeof makeKit>;
+const grooveKits = new WeakMap<BaseAudioContext, Partial<Record<'jazzHop' | 'disco', Kit>>>();
 const impulseCache = new WeakMap<BaseAudioContext, AudioBuffer>();
-const kitCache = new WeakMap<BaseAudioContext, ReturnType<typeof makeKit>>();
+const kitCache = new WeakMap<BaseAudioContext, Kit>();
 const wavesCache = new WeakMap<BaseAudioContext, ReturnType<typeof instruments>>();
 
 // A dark stereo room. Keep the dry signal up front and the low end out of
@@ -71,7 +93,7 @@ export class SoloBacking {
   private parts?: { groove: Groove; preset: PresetId; withBass: boolean; keys: GainNode; bass: GainNode };
   private ambience: AudioNode;
   private chorus: OscillatorNode;
-  private kit: ReturnType<typeof makeKit>;
+  private kit: Kit;
   private waves: ReturnType<typeof instruments>;
 
   constructor(master: AudioNode, volume: number) {
@@ -141,7 +163,7 @@ export class SoloBacking {
   play(beat: number, time: number, chords: Chord[], voicings: number[][], settings: Arrangement) {
     const { tempo, beatsPerChord, groove, backingPreset } = settings;
     const seconds = 60 / tempo;
-    const i = chordIndexAt(beat, beatsPerChord, chords.length);
+    const { index: i, window: chordWindow } = chordAtBeat(beat, chords.length, beatsPerChord, settings.chordBeats);
     // Retire held notes on the audio clock. Keep the kit, room and transport
     // running so a switch doesn't retrigger the count-in or cut off the reverb.
     const previous = this.parts;
@@ -160,21 +182,35 @@ export class SoloBacking {
     if (!this.parts || changed) {
       const keys = this.ctx.createGain();
       const bass = this.ctx.createGain();
-      keys.connect(this.keys);
-      bass.connect(this.bass);
+      if (groove === 'jazzHop') {
+        keys.connect(this.lowpass(3000)).connect(this.keys);
+        bass.connect(this.lowpass(900)).connect(this.bass);
+      } else if (groove === 'disco') {
+        const sparkle = this.ctx.createBiquadFilter();
+        sparkle.type = 'highshelf';
+        sparkle.frequency.value = 1850;
+        sparkle.gain.value = 3;
+        keys.connect(sparkle).connect(this.keys);
+        bass.connect(this.bass);
+      } else {
+        keys.connect(this.keys);
+        bass.connect(this.bass);
+      }
       this.parts = { groove, preset: backingPreset, withBass: settings.bass, keys, bass };
     }
     const { keys, bass } = this.parts;
-    const pattern = backingBeat(beat, beatsPerChord, groove, chords[i], chords[(i + 1) % chords.length], changed);
+    const pattern = backingBeat(beat, beatsPerChord, groove, chords[i], chords[(i + 1) % chords.length], changed, chordWindow);
     if (beat === 0) {
       this.band.gain.setValueAtTime(0.35, time);
       this.band.gain.linearRampToValueAtTime(1, time + Math.min(0.42, seconds));
     }
 
     if (settings.drums) {
+      const kit = groove === 'dreamPop' ? this.kit : this.grooveKit(groove);
       for (const [offset, level, drum] of pattern.drums) {
         const rate = drum === 'kick' ? 1 : groove === 'dreamPop' ? 0.78 : 0.94 + level * 0.09;
-        this.drum(drum, time + offset * seconds, level, rate, this.band);
+        const choke = groove === 'disco' && drum === 'open' ? 0.25 * seconds : undefined;
+        this.drum(drum, time + offset * seconds, level, rate, this.band, kit, choke);
       }
     }
     if (settings.bass) {
@@ -182,15 +218,22 @@ export class SoloBacking {
         const start = time + offset * seconds;
         const f = midiToFrequency(midi);
         const gate = length * seconds;
-        this.tone(bass, this.waves.bass, f, start, gate, 0.096 * level, 0.028, 1.4, 0.21);
-        this.tone(bass, this.waves.pluck, f * 2.003, start, gate, 0.04 * level, 0.016, 0.105, 0.12);
+        if (groove === 'disco') {
+          const pop = offset >= 0.5;
+          this.tone(bass, this.waves.bass, f, start, gate, 0.108 * level, 0.006, 0.68, 0.085);
+          this.tone(bass, this.waves.pluck, f * 2.003, start, gate, (pop ? 0.074 : 0.052) * level, 0.003, 0.065, 0.06);
+        } else {
+          this.tone(bass, this.waves.bass, f, start, gate, 0.096 * level, 0.028, 1.4, 0.21);
+          this.tone(bass, this.waves.pluck, f * 2.003, start, gate, 0.04 * level, 0.016, 0.105, 0.12);
+        }
       }
     }
 
     const notes = voicings[i];
     for (const [offset, level, length] of pattern.keys) {
       const duration = length * seconds;
-      const roll = Math.min(duration * 0.22, groove === 'dreamPop' ? 0.085 : 0.028);
+      const rollTime = groove === 'dreamPop' ? 0.085 : groove === 'disco' ? 0.014 : offset < 0.05 ? 0.042 : 0.019;
+      const roll = Math.min(duration * 0.22, rollTime);
       const gain = 0.056 * level * Math.sqrt(4 / notes.length);
       notes.forEach((midi, j) => {
         const pos = j / (notes.length - 1);
@@ -205,18 +248,46 @@ export class SoloBacking {
       const pan = this.ctx.createStereoPanner();
       pan.pan.value = voice % 2 ? -0.44 : 0.46;
       pan.connect(keys);
-      pan.connect(this.ambience);
-      this.tone(pan, this.waves.pluck, f, start, length * seconds, 0.046 * level, 0.016, 0.27, 0.48);
-      this.tone(pan, this.waves.ep, f * 1.004, start, length * seconds, 0.018 * level, 0.048, 0.68, 0.81);
+      if (groove === 'disco') {
+        this.tone(pan, this.waves.pluck, f, start, length * seconds, 0.056 * level, 0.003, 0.09, 0.08);
+      } else if (groove === 'jazzHop') {
+        this.tone(pan, this.waves.tine, f, start, length * seconds, 0.049 * level, 0.012, 0.38, 0.58);
+        this.tone(pan, this.waves.ep, f * 2.006, start, length * seconds, 0.013 * level, 0.008, 0.14, 0.28);
+      } else {
+        pan.connect(this.ambience);
+        this.tone(pan, this.waves.pluck, f, start, length * seconds, 0.046 * level, 0.016, 0.27, 0.48);
+        this.tone(pan, this.waves.ep, f * 1.004, start, length * seconds, 0.018 * level, 0.048, 0.68, 0.81);
+      }
     }
   }
 
-  private drum(id: Drum, time: number, level: number, rate: number, out: AudioNode) {
+  private lowpass(hz: number) {
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.value = hz;
+    filter.Q.value = -3;
+    return filter;
+  }
+
+  private grooveKit(groove: 'jazzHop' | 'disco') {
+    let kits = grooveKits.get(this.ctx);
+    if (!kits) {
+      kits = {};
+      grooveKits.set(this.ctx, kits);
+    }
+    return kits[groove] ??= makeGrooveKit(this.ctx, groove, this.kit.rim);
+  }
+
+  private drum(id: Drum, time: number, level: number, rate: number, out: AudioNode, kit = this.kit, choke?: number) {
     const source = this.ctx.createBufferSource();
-    source.buffer = this.kit[id];
+    source.buffer = kit[id];
     source.playbackRate.value = rate;
     const gain = this.ctx.createGain();
     gain.gain.value = level;
+    if (choke) {
+      gain.gain.setValueAtTime(level, time + choke - 0.006);
+      gain.gain.linearRampToValueAtTime(0, time + choke);
+    }
     source.connect(gain).connect(out);
     if (id === 'snare') gain.connect(this.ambience);
     source.start(time);
@@ -227,19 +298,20 @@ export class SoloBacking {
     const stereo = this.ctx.createStereoPanner();
     stereo.pan.value = pan * 0.78;
     stereo.connect(out);
-    const release = groove === 'dreamPop' ? 1.14 : groove === 'disco' ? 0.24 : 0.71;
+    const funk = groove === 'disco';
+    const release = groove === 'dreamPop' ? 1.14 : funk ? 0.18 : Math.min(0.78, gate * 1.8);
     const { ep, tine, pad, organ } = this.waves;
     if (preset === 'ep') {
       // A mellow reed with a slightly stretched tine that dies away first.
-      this.tone(stereo, ep, f, time, gate, level, 0.023, 1.55, release);
-      this.tone(stereo, tine, f * 2.006, time, gate, level * 0.4, 0.016, 0.23, 0.18);
+      this.tone(stereo, ep, f, time, gate, level, funk ? 0.005 : 0.023, 1.55, release);
+      this.tone(stereo, tine, f * 2.006, time, gate, level * (funk ? 0.51 : 0.4), funk ? 0.003 : 0.016, 0.23, 0.18);
     } else if (preset === 'pad') {
-      const swell = groove === 'dreamPop' ? 0.32 : 0.14;
+      const swell = groove === 'dreamPop' ? 0.32 : funk ? 0.029 : 0.14;
       this.tone(stereo, pad, f * 0.997, time, gate, level * 0.82, swell, 5, release);
       this.tone(stereo, pad, f * 1.003, time, gate, level * 0.67, swell * 1.4, 5, release);
     } else {
-      this.tone(stereo, organ, f, time, gate, level, 0.052, 6, release);
-      this.tone(stereo, ep, f * 1.994, time, gate, level * 0.31, 0.078, 4, release);
+      this.tone(stereo, organ, f, time, gate, level, funk ? 0.008 : 0.052, 6, release);
+      this.tone(stereo, ep, f * 1.994, time, gate, level * 0.31, funk ? 0.012 : 0.078, 4, release);
     }
   }
 
