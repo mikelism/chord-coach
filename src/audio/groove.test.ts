@@ -8,6 +8,7 @@ import { midiPc, n, pcOf } from '../theory/notes';
 import { BORROWED_PRESETS, DEGREE_PRESETS, parseSoloProgression, progressionChords } from '../theory/progressions';
 import { parseProgression } from '../theory/roman';
 import { backingBeat, GROOVES, soloVoicings } from './groove';
+import dreamPopGolden from './dreamPop.golden.json';
 
 const chart = ['Dm7', 'G7', 'Cmaj7'].map((name) => parseChordSymbol(name)!);
 const scales = (chords: Chord[]) => chords.map((chord) => suggestScale(chord, n('C')));
@@ -128,5 +129,31 @@ describe.each(GROOVES)('%s backing', (groove) => {
       }
       for (const [, , , midi] of bass) expect(chordPcs(chord)).toContain(midiPc(midi));
     }
+  });
+});
+
+describe('dreamPop golden lock (MUST NOT CHANGE)', () => {
+  const goldenChords = dreamPopGolden.chords.map((name) => parseChordSymbol(name)!);
+  const goldenScales = scales(goldenChords);
+
+  it('preserves exact soloVoicings for dreamPop with and without bass', () => {
+    expect(soloVoicings(goldenChords, goldenScales, true)).toEqual(dreamPopGolden.voicingsWithBass);
+    expect(soloVoicings(goldenChords, goldenScales, false)).toEqual(dreamPopGolden.voicingsWithoutBass);
+  });
+
+  it.each([
+    [2, false, 'bpc2_steady'],
+    [2, true, 'bpc2_enter'],
+    [4, false, 'bpc4_steady'],
+    [4, true, 'bpc4_enter'],
+    [8, false, 'bpc8_steady'],
+    [8, true, 'bpc8_enter'],
+  ] as const)('matches exact dreamPop beat output for bpc=%i entering=%s', (bpc, entering, key) => {
+    const actual = Array.from({ length: 32 }, (_, beat) => {
+      const i = Math.floor(beat / bpc) % goldenChords.length;
+      const next = goldenChords[(i + 1) % goldenChords.length];
+      return backingBeat(beat, bpc, 'dreamPop', goldenChords[i], next, entering);
+    });
+    expect(actual).toEqual(dreamPopGolden.beats[key]);
   });
 });
