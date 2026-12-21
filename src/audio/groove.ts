@@ -53,11 +53,17 @@ export interface BackingBeat {
   picks: Pick[];
 }
 
+export interface ChordWindow {
+  beatsIntoChord: number;
+  beatsLeft: number;
+  chordBeats?: number;
+}
+
 /** Offsets and gates are in quarter notes. Only schedule the current beat,
  * so live changes take effect on the next beat. The groove stays in 4/4
  * across short/odd-length loops, but the harmony always follows the chart. */
 export function backingBeat(
-  beat: number, beatsPerChord: number, groove: Groove, chord: Chord, next: Chord, entering = false,
+  beat: number, beatsPerChord: number, groove: Groove, chord: Chord, next: Chord, entering = false, window?: ChordWindow,
 ): BackingBeat {
   const drums: Hit[] = [];
   const keys: ChordHit[] = [];
@@ -65,8 +71,8 @@ export function backingBeat(
   const picks: Pick[] = [];
   const q = beat % 4;
   const bar = Math.floor(beat / 4) % 4;
-  const change = beat % beatsPerChord === 0;
-  const left = beatsPerChord - beat % beatsPerChord;
+  const change = (window?.beatsIntoChord ?? beat % beatsPerChord) === 0;
+  const left = window?.beatsLeft ?? beatsPerChord - beat % beatsPerChord;
   const root = stackUp([pcOf(chord.bass ?? chord.root)], 31)[0];
   const octave = root + 12;
   const tones = chordPcs(chord);

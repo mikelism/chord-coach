@@ -57,6 +57,7 @@ export interface Settings {
     custom: string;
     tempo: number;
     beatsPerChord: number;
+    chordBeats: number[];
     sevenths: boolean;
     bass: boolean;
     drums: boolean;
@@ -117,6 +118,7 @@ export const DEFAULT_SETTINGS: Settings = {
     source: 'preset:ii-V-I',
     custom: 'Imaj7 vi7 ii7 V7',
     tempo: 90,
+    chordBeats: [],
     beatsPerChord: 4,
     sevenths: true,
     bass: true,
@@ -159,15 +161,18 @@ function isPlainObject(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v);
 }
 
-/** Merge stored data over defaults, one level deep for nested objects. */
+/** Validate nested fields while preserving open-ended records such as styleSounds. */
 export function mergeDefaults<T>(defaults: T, stored: unknown): T {
   if (!isPlainObject(stored) || !isPlainObject(defaults)) return defaults;
   const out: Record<string, unknown> = { ...defaults };
   for (const [k, dv] of Object.entries(defaults)) {
     const sv = stored[k];
     if (sv === undefined) continue;
-    if (isPlainObject(dv) && isPlainObject(sv)) out[k] = { ...dv, ...sv };
-    else if (typeof sv === typeof dv || dv === null) out[k] = sv;
+    if (Array.isArray(dv)) {
+      if (Array.isArray(sv)) out[k] = sv;
+    } else if (isPlainObject(dv)) {
+      if (isPlainObject(sv)) out[k] = Object.keys(dv).length ? mergeDefaults(dv, sv) : sv;
+    } else if (typeof sv === typeof dv || dv === null) out[k] = sv;
   }
   return out as T;
 }

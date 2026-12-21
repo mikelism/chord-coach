@@ -153,6 +153,15 @@ const no = {
   'borrowed.explain':
     'Modal utveksling: akkorder hentet fra parallelle moduser på samme grunntone. iv, ♭VI, ♭III og ii° kommer fra moll (aeolisk), ♭VII og v fra mixolydisk.',
 
+  'timeline.barNumber': 'Takt {n}',
+  'timeline.bar': '{n} takt',
+  'timeline.bars': '{n} takter',
+  'timeline.beat': '{n} slag',
+  'timeline.beats': '{n} slag',
+  'timeline.length': 'Lengde på {chord}',
+  'timeline.hint': 'Dra høyre kant for å endre lengde',
+  'timeline.reset': 'Tilbakestill lengder',
+
   'solo.now': 'Nå',
   'solo.next': 'Neste',
   'solo.scale': 'Forslag til skala',
@@ -355,6 +364,15 @@ const en: Record<TKey, string> = {
   'borrowed.tableTitle': 'Borrowed chords in {key}',
   'borrowed.explain':
     'Modal interchange: chords taken from parallel modes on the same tonic. iv, ♭VI, ♭III and ii° come from minor (aeolian), ♭VII and v from mixolydian.',
+
+  'timeline.barNumber': 'Bar {n}',
+  'timeline.bar': '{n} bar',
+  'timeline.bars': '{n} bars',
+  'timeline.beat': '{n} beat',
+  'timeline.beats': '{n} beats',
+  'timeline.length': 'Length of {chord}',
+  'timeline.hint': 'Drag right edge to resize',
+  'timeline.reset': 'Reset lengths',
 
   'solo.now': 'Now',
   'solo.next': 'Next',

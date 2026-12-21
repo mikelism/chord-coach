@@ -1,6 +1,6 @@
 import { midiToFrequency } from '../theory/notes';
 import type { Chord } from '../theory/chords';
-import { chordIndexAt } from '../lib/timing';
+import { chordIndexAt, chordSpanAt } from '../lib/timing';
 import { backingBeat, type Drum, type Groove } from './groove';
 import { makeKit } from './kit';
 import type { PresetId } from './synth';
@@ -8,6 +8,7 @@ import type { PresetId } from './synth';
 interface Arrangement {
   tempo: number;
   beatsPerChord: number;
+  chordBeats?: readonly number[];
   groove: Groove;
   backingPreset: PresetId;
   bass: boolean;
@@ -139,9 +140,10 @@ export class SoloBacking {
   }
 
   play(beat: number, time: number, chords: Chord[], voicings: number[][], settings: Arrangement) {
-    const { tempo, beatsPerChord, groove, backingPreset } = settings;
+    const { tempo, beatsPerChord, chordBeats, groove, backingPreset } = settings;
     const seconds = 60 / tempo;
-    const i = chordIndexAt(beat, beatsPerChord, chords.length);
+    const span = chordBeats?.length === chords.length ? chordSpanAt(beat, chordBeats) : undefined;
+    const i = span?.index ?? chordIndexAt(beat, beatsPerChord, chords.length);
     // Retire held notes on the audio clock. Keep the kit, room and transport
     // running so a switch doesn't retrigger the count-in or cut off the reverb.
     const previous = this.parts;
@@ -165,7 +167,11 @@ export class SoloBacking {
       this.parts = { groove, preset: backingPreset, withBass: settings.bass, keys, bass };
     }
     const { keys, bass } = this.parts;
-    const pattern = backingBeat(beat, beatsPerChord, groove, chords[i], chords[(i + 1) % chords.length], changed);
+    const pattern = backingBeat(beat, beatsPerChord, groove, chords[i], chords[(i + 1) % chords.length], changed, span && {
+      beatsIntoChord: Math.floor(span.beatInChord),
+      beatsLeft: Math.max(1, Math.ceil(span.beatsLeft)),
+      chordBeats: span.length,
+    });
     if (beat === 0) {
       this.band.gain.setValueAtTime(0.35, time);
       this.band.gain.linearRampToValueAtTime(1, time + Math.min(0.42, seconds));

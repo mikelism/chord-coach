@@ -132,6 +132,16 @@ describe.each(GROOVES)('%s backing', (groove) => {
   });
 });
 
+it('uses the supplied change and gate on a one-beat chord between barlines', () => {
+  const window = { beatsIntoChord: 0, beatsLeft: 1, chordBeats: 1 };
+  const regular = backingBeat(1, 4, 'dreamPop', chart[0], chart[1]);
+  const change = backingBeat(1, 4, 'dreamPop', chart[0], chart[1], false, window);
+  expect(regular.keys).toEqual([]);
+  expect(change.drums).toEqual(regular.drums);
+  expect(change.keys[0][2]).toBeCloseTo(0.88);
+  expect(change.bass[0][2]).toBeCloseTo(0.84);
+});
+
 describe('dreamPop golden lock (MUST NOT CHANGE)', () => {
   const goldenChords = dreamPopGolden.chords.map((name) => parseChordSymbol(name)!);
   const goldenScales = scales(goldenChords);
