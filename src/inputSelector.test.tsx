@@ -116,6 +116,34 @@ it('ignores a pending permission grant after switching away from MIDI', async ()
   expect(device.onmidimessage).toBeNull();
 });
 
+it('only listens to the selected MIDI port and ignores realtime clock messages', async () => {
+  enableMidi();
+  const midi = access();
+  const p1 = { ...port(), id: 'keys', name: 'Stage Piano' };
+  const p2 = { ...port(), id: 'daw', name: 'DAW Clock' };
+  midi.inputs.set(p1.id, p1);
+  midi.inputs.set(p2.id, p2);
+  request.mockResolvedValue(midi);
+  mount();
+  click('MIDI-tastatur');
+  click('Koble til MIDI');
+  await screen.findByRole('option', { name: 'Stage Piano' });
+
+  // Initially listening to all inputs.
+  expect(p1.onmidimessage).not.toBeNull();
+  expect(p2.onmidimessage).not.toBeNull();
+
+  // MIDI realtime clock (0xf8) is ignored without affecting active notes.
+  const input1 = p1 as unknown as MIDIInput;
+  act(() => input1.onmidimessage!({ data: new Uint8Array([0xf8]), timeStamp: 50 } as MIDIMessageEvent));
+  expect(noteBus.getActive()).toEqual([]);
+
+  // Selecting only Stage Piano detaches DAW Clock so unused devices don't wake the main thread.
+  fireEvent.change(screen.getByLabelText('MIDI-enhet'), { target: { value: 'keys' } });
+  expect(p1.onmidimessage).not.toBeNull();
+  expect(p2.onmidimessage).toBeNull();
+});
+
 it('keeps playing after toggling note names and leaves custom progression entry alone', () => {
   mount();
   const names = screen.getByRole('checkbox', { name: 'Tonenavn' });

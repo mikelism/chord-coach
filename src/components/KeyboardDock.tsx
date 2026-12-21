@@ -47,7 +47,10 @@ export function KeyboardDock({ fills, outlines, dots }: Props) {
   const maxOffset = Math.max(...Object.values(KEY_OFFSETS));
   const base = settings.computerBase;
   const computer = settings.inputMode === 'computer';
-  const shortcuts = computer ? computerLabels(base, settings.lang) : undefined;
+  const shortcuts = useMemo(
+    () => (computer ? computerLabels(base, settings.lang) : undefined),
+    [computer, base, settings.lang],
+  );
   const octaveName = `C${Math.floor(base / 12) - 1}`;
 
   return (

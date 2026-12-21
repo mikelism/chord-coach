@@ -157,12 +157,9 @@ button, summary {
   height: 8px;
   border-radius: 50%;
   background: var(--muted);
+  will-change: transform, opacity;
 }
 .led-ready { background: var(--good); }
-.led-flash { animation: led-flash 0.35s ease-out; }
-@keyframes led-flash {
-  from { box-shadow: 0 0 10px 3px var(--good); }
-}
 
 .field-inline {
   display: inline-flex;

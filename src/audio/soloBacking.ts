@@ -14,18 +14,26 @@ interface Arrangement {
   drums: boolean;
 }
 
+const impulseCache = new WeakMap<BaseAudioContext, AudioBuffer>();
+const kitCache = new WeakMap<BaseAudioContext, ReturnType<typeof makeKit>>();
+const wavesCache = new WeakMap<BaseAudioContext, ReturnType<typeof instruments>>();
+
 // A dark stereo room. Keep the dry signal up front and the low end out of
 // the reverb. The finite impulse also bounds the tail after a loop stops.
 function room(ctx: BaseAudioContext, out: AudioNode) {
-  const rate = ctx.sampleRate;
-  const impulse = ctx.createBuffer(2, Math.ceil(rate * 1.5), rate);
-  for (let channel = 0; channel < 2; channel++) {
-    const samples = impulse.getChannelData(channel);
-    let reflection = 0;
-    for (let i = Math.floor(rate * 0.023); i < samples.length; i++) {
-      reflection += (Math.random() * 2 - 1 - reflection) * 0.32;
-      samples[i] = reflection * Math.exp(-4.7 * i / rate);
+  let impulse = impulseCache.get(ctx);
+  if (!impulse) {
+    const rate = ctx.sampleRate;
+    impulse = ctx.createBuffer(2, Math.ceil(rate * 1.5), rate);
+    for (let channel = 0; channel < 2; channel++) {
+      const samples = impulse.getChannelData(channel);
+      let reflection = 0;
+      for (let i = Math.floor(rate * 0.023); i < samples.length; i++) {
+        reflection += (Math.random() * 2 - 1 - reflection) * 0.32;
+        samples[i] = reflection * Math.exp(-4.7 * i / rate);
+      }
     }
+    impulseCache.set(ctx, impulse);
   }
   const reverb = ctx.createConvolver();
   reverb.buffer = impulse;
@@ -92,8 +100,18 @@ export class SoloBacking {
     const blend = ctx.createGain();
     blend.gain.value = 0.27;
     this.keys.connect(delay).connect(blend).connect(this.band);
-    this.kit = makeKit(ctx);
-    this.waves = instruments(ctx);
+    let kit = kitCache.get(ctx);
+    if (!kit) {
+      kit = makeKit(ctx);
+      kitCache.set(ctx, kit);
+    }
+    this.kit = kit;
+    let waves = wavesCache.get(ctx);
+    if (!waves) {
+      waves = instruments(ctx);
+      wavesCache.set(ctx, waves);
+    }
+    this.waves = waves;
   }
 
   setMix(volume: number, bass: boolean) {
@@ -102,8 +120,18 @@ export class SoloBacking {
   }
 
   stop() {
-    this.output.gain.setTargetAtTime(0, this.ctx.currentTime, 0.012);
-    this.chorus.stop(this.ctx.currentTime + 0.1);
+    const now = this.ctx.currentTime;
+    this.output.gain.setTargetAtTime(0, now, 0.012);
+    try {
+      this.chorus.stop(now + 0.1);
+    } catch {
+      /* already stopped */
+    }
+    if (typeof window !== 'undefined') {
+      window.setTimeout(() => {
+        this.output.disconnect();
+      }, 150);
+    }
   }
 
   countIn(time: number, accent: boolean) {
@@ -121,6 +149,13 @@ export class SoloBacking {
     if (changed) {
       previous.keys.gain.setTargetAtTime(0, time, 0.028);
       previous.bass.gain.setTargetAtTime(0, time, 0.028);
+      if (typeof window !== 'undefined') {
+        const delayMs = Math.max(0, (time - this.ctx.currentTime) * 1000) + 250;
+        window.setTimeout(() => {
+          previous.keys.disconnect();
+          previous.bass.disconnect();
+        }, delayMs);
+      }
     }
     if (!this.parts || changed) {
       const keys = this.ctx.createGain();

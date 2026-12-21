@@ -131,11 +131,11 @@ export function SoloMode() {
     return () => cancelAnimationFrame(raf);
   }, [running, updateStats, label]);
 
-  // Classify every note the player starts.
+  // Classify every note the player starts, aligned to audible output time.
   useNoteEvents(
     (e) => {
       if (e.type !== 'on' || !transport.current.running) return;
-      const beat = transport.current.beatOfTime(synth.now()) - COUNT_IN;
+      const beat = transport.current.beatOfTime(synth.outputTime(e.time)) - COUNT_IN;
       if (beat < -0.25) return;
       const { chords: ch, scales: sc, so: s } = live.current;
       if (!ch.length) return;

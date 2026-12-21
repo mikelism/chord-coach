@@ -35,19 +35,22 @@ export function App() {
     synth.setVolume(settings.volume);
   }, [settings.volume]);
 
-  // Monitoring: play what the user plays.
+  // Monitoring: play what the user plays. Priority ensures audio triggers before any mode/UI listeners.
   const monitorRef = useRef(settings.monitor);
   monitorRef.current = settings.monitor;
   useEffect(
     () =>
-      noteBus.onEvent((e) => {
-        if (e.type === 'on') {
-          if (monitorRef.current) synth.noteOn(e.note, e.velocity);
-          else synth.ensure();
-        } else if (e.type === 'off') {
-          synth.noteOff(e.note);
-        }
-      }),
+      noteBus.onEvent(
+        (e) => {
+          if (e.type === 'on') {
+            if (monitorRef.current) synth.noteOn(e.note, e.velocity);
+            else synth.ensure();
+          } else if (e.type === 'off') {
+            synth.noteOff(e.note);
+          }
+        },
+        { priority: true },
+      ),
     [],
   );
   useEffect(() => {
@@ -65,11 +68,13 @@ export function App() {
     });
   }, [settings.inputMode, settings.mode, update]);
 
-  // Browsers only allow audio after a gesture: unlock on the first one.
+  // Browsers only allow audio after a gesture; also re-wake if the OS/browser suspends the context.
   useEffect(() => {
-    const unlock = () => synth.ensure();
-    window.addEventListener('pointerdown', unlock, { once: true });
-    window.addEventListener('keydown', unlock, { once: true });
+    const unlock = () => {
+      if (!synth.started) synth.ensure();
+    };
+    window.addEventListener('pointerdown', unlock, { passive: true });
+    window.addEventListener('keydown', unlock, { passive: true });
     return () => {
       window.removeEventListener('pointerdown', unlock);
       window.removeEventListener('keydown', unlock);
