@@ -241,7 +241,7 @@ export function CircleMode() {
             <button type="button" className="btn" onClick={playCadence}>
               {t('circle.playCadence')}
             </button>
-            <button type="button" className="btn btn-paper" onClick={startWalk}>
+            <button type="button" className="btn btn-primary" onClick={startWalk}>
               {t('circle.walk')}
             </button>
           </div>

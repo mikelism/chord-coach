@@ -209,11 +209,11 @@ export function SoloMode() {
         <section className="panel panel-main solo-main" aria-label={`${t('mode.solo')} · ${keyLabel(key, t)}`}>
           <div className="solo-mix">
             {running ? (
-              <button type="button" className="btn btn-primary" onClick={stop}>
+              <button type="button" className="btn btn-transport" onClick={stop}>
                 <Icon name="stop" /> {t('common.stop')}
               </button>
             ) : (
-              <button type="button" className="btn btn-primary" onClick={start} disabled={!chords.length || !!errors.length}>
+              <button type="button" className="btn btn-transport" onClick={start} disabled={!chords.length || !!errors.length}>
                 <Icon name="play" /> {t('solo.start')}
               </button>
             )}

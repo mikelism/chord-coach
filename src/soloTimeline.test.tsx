@@ -134,6 +134,22 @@ describe('Solo timeline', () => {
     expect(screen.getByLabelText('Lengde på G7').closest('.timeline-continuation')).toBeTruthy();
   });
 
+  it('moves the repeat and unused beats together when the loop crosses a row boundary', () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+    renderSolo({ chordBeats: [2, 2, 4] });
+    const timeline = document.querySelector('.solo-timeline')!;
+    expect(timeline.getAttribute('data-flush')).toBe('true');
+    expect(timeline.querySelector('.timeline-unused')).toBeNull();
+
+    fireEvent.keyDown(lengthOf('Cmaj7'), { key: 'ArrowRight' });
+    const rows = timeline.querySelectorAll('.timeline-row');
+    expect(timeline.getAttribute('data-flush')).toBe('false');
+    expect(rows[0].querySelector('.timeline-repeat, .timeline-unused')).toBeNull();
+    expect(rows[1].querySelector<SVGElement>('.timeline-repeat')?.style.left).toBe('12.5%');
+    expect(rows[1].querySelector<HTMLElement>('.timeline-unused')?.style.gridColumn).toBe('2 / -1');
+    expect(screen.getByText('Bar 4').parentElement?.dataset.unused).toBe('true');
+  });
+
   it('schedules uneven chords, grades anticipated changes and carries the next downbeat into pass two', () => {
     const start = Date.now();
     const now = () => (Date.now() - start) / 1000;

@@ -66,7 +66,7 @@ function BarRuler({ base, rowBeats, activeBeat, total }: RulerProps) {
       {Array.from({ length: rowBeats / BEATS_PER_BAR }, (_, bar) => {
         const start = base + bar * BEATS_PER_BAR;
         return (
-          <div className="timeline-bar" key={bar} data-short={total - start === 1}>
+          <div className="timeline-bar" key={bar} data-unused={start >= total}>
             <strong>{t('timeline.barNumber', { n: start / BEATS_PER_BAR + 1 })}</strong>
             {[1, 2, 3, 4].map((n) => (
               <span key={n} className="timeline-tick" aria-current={activeBeat === start + n - 1 ? 'step' : undefined}>
@@ -159,7 +159,8 @@ export function SoloTimeline({
   const activeBeat = Math.floor(beatInLoop);
   const percent = (n: number) => `${100 * n / rowBeats}%`;
   return (
-    <div className="solo-timeline" ref={timeline} onPointerMove={moveDrag} onPointerUp={endDrag}
+    <div className="solo-timeline" ref={timeline} data-flush={total % rowBeats === 0}
+      onPointerMove={moveDrag} onPointerUp={endDrag}
       onPointerCancel={endDrag} onLostPointerCapture={endDrag}>
       <div className="timeline-header">
         <strong className="timeline-meter">4/4</strong>
@@ -173,6 +174,7 @@ export function SoloTimeline({
       </div>
       {rows.map((segments, row) => {
         const base = row * rowBeats;
+        const remaining = total - base;
         const cursor = activeBeat - base;
         const handle = drag && segments.find((segment) => segment.index === drag.index && segment.last);
         return (
@@ -206,9 +208,12 @@ export function SoloTimeline({
                   </div>
                 );
               })}
-              {row === rows.length - 1 && (
+              {remaining < rowBeats && (
+                <div className="timeline-unused" aria-hidden="true" style={{ gridColumn: `${remaining + 1} / -1` }} />
+              )}
+              {remaining <= rowBeats && (
                 <svg className="timeline-repeat" aria-hidden="true" viewBox="0 0 15 20"
-                  style={{ left: percent(total - base) }}>
+                  style={{ left: percent(remaining) }}>
                   <path fill="currentColor" d="M7 0h1.5v20H7zM11 0h4v20h-4z" />
                   <circle cx="2.5" cy="6" r="2" fill="currentColor" />
                   <circle cx="2.5" cy="14" r="2" fill="var(--signal)" />

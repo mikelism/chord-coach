@@ -272,7 +272,7 @@ export function VoicingsDrill() {
                 {feedback.text}
               </p>
               <div className="row">
-                <button type="button" className="btn" onClick={hear}>
+                <button type="button" className="btn btn-primary" onClick={hear}>
                   <Icon name="play" />
                   {t('common.listen')}
                 </button>

@@ -404,7 +404,7 @@ export function ProgressionTrainer({ variant }: Props) {
             </div>
           )}
           <div className="row">
-            <button type="button" className="btn" onClick={playDemo} disabled={!chords.length}>
+            <button type="button" className="btn btn-primary" onClick={playDemo} disabled={!chords.length}>
               <Icon name="play" />
               {t('prog.playDemo')}
             </button>
@@ -412,11 +412,11 @@ export function ProgressionTrainer({ variant }: Props) {
               <Icon name="reset" /> {t('prog.restart')}
             </button>
             {running ? (
-              <button type="button" className="btn btn-primary" onClick={stop}>
+              <button type="button" className="btn btn-transport" onClick={stop}>
                 <Icon name="stop" /> {t('common.stop')}
               </button>
             ) : (ps.metronome || ps.inTempo) && (
-              <button type="button" className="btn btn-primary" onClick={start} disabled={!chords.length}>
+              <button type="button" className="btn btn-transport" onClick={start} disabled={!chords.length}>
                 <Icon name="play" /> {t('common.start')}
               </button>
             )}

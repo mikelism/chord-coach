@@ -20,9 +20,38 @@ function enableMidi() {
 
 afterEach(() => {
   cleanup();
+  vi.unstubAllGlobals();
   localStorage.clear();
   Reflect.deleteProperty(navigator, 'requestMIDIAccess');
   request.mockReset();
+});
+
+it('pans a narrow keyboard in whole octaves and follows changes to the shortcut octave', () => {
+  vi.stubGlobal('ResizeObserver', class {
+    constructor(private callback: (entries: Pick<ResizeObserverEntry, 'contentRect'>[]) => void) {}
+    observe(target: SVGSVGElement) {
+      target.getScreenCTM = () => null;
+      this.callback([{ contentRect: new DOMRect(0, 0, 360, 120) }]);
+    }
+    disconnect() {}
+  });
+  mount();
+  const range = () => {
+    const keys = document.querySelectorAll('.key-white');
+    return [keys[0], keys[keys.length - 1]].map(key => Number(key.getAttribute('data-midi')));
+  };
+  const lower = screen.getByRole('button', { name: 'Vis lavere toner' });
+  const higher = screen.getByRole('button', { name: 'Vis høyere toner' });
+  expect(lower.closest('.dock-bar')).toBeTruthy();
+  expect(range()).toEqual([60, 84]);
+  fireEvent.click(higher);
+  expect(range()).toEqual([72, 96]);
+  expect(higher.hasAttribute('disabled')).toBe(true);
+  fireEvent.keyDown(window, { code: 'KeyZ' });
+  expect(range()).toEqual([48, 72]);
+  fireEvent.click(lower);
+  expect(range()).toEqual([36, 60]);
+  expect(lower.hasAttribute('disabled')).toBe(true);
 });
 
 it('defaults to computer input, shows the mapping and remembers the selected input', async () => {
