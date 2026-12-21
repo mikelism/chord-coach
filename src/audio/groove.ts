@@ -80,7 +80,7 @@ interface Pocket {
   pickup: number;
 }
 
-function jazzHop({ drums, keys, bass, picks }: BackingBeat, pocket: Pocket) {
+function jazzHop({ drums, keys, bass, picks }: BackingBeat, pocket: Pocket, heldOverBar: boolean) {
   const { bar, q, change, last, root, fifth, color, pickup } = pocket;
   const breath = q === 3 && bar % 2 === 1;
   drums.push([0.012, [0.78, 0.46, 0.65, 0.42][q], 'hat'],
@@ -146,12 +146,23 @@ function jazzHop({ drums, keys, bass, picks }: BackingBeat, pocket: Pocket) {
       }
       if (q === 3) {
         drums.push([0.81, 0.32, 'snare']);
+        picks.push([0.565, 0.39, 0.27, 0]);
         if (!change) bass.push([0.03, 0.68, 0.35, color]);
         if (!last && !change) bass.push([0.57, 0.62, 0.3, fifth]);
       }
   }
+  // Answer a held chord just behind beat two, leaving room for the top note on the &.
+  if (heldOverBar && q === 1 && !keys.length) keys.push([0.024, 0.53, 0.44]);
   if (last) bass.push([0.57, bar === 3 ? 0.74 : 0.58, 0.31, pickup]);
 }
+
+// Offbeat accents on 1& through 4&. Keep the unmarked sixteenths closed.
+const discoOpenHats = [
+  [null, 0.65, null, 0.72],
+  [0.61, null, 0.69, null],
+  [null, 0.68, null, 0.63],
+  [null, 0.62, 0.75, null],
+];
 
 // One row per bar. Let the top string answer in the gaps between chops.
 const discoChops: (ChordHit | null)[][] = [
@@ -164,10 +175,11 @@ const discoChops: (ChordHit | null)[][] = [
 function disco({ drums, keys, bass, picks }: BackingBeat, pocket: Pocket) {
   const { bar, q, change, last, root, fifth, color, pickup } = pocket;
   const lift = bar === 3 && q === 2;
+  const open = discoOpenHats[bar][q];
   drums.push([0, [1, 0.86, 0.95, 0.88][q], 'kick']);
   if (q % 2) drums.push([0.011, q === 1 ? 0.91 : 0.96, 'snare']);
   drums.push([0, q % 2 ? 0.43 : 0.59, 'hat'], [0.25, lift ? 0.55 : 0.3, 'hat'],
-    [0.5, [0.65, 0.49, 0.73, 0.56][(q + bar) % 4], 'open'], [0.75, lift ? 0.68 : 0.4, 'hat']);
+    [0.5, open ?? (q % 2 ? 0.53 : 0.48), open ? 'open' : 'hat'], [0.75, lift ? 0.68 : 0.4, 'hat']);
   if (lift) drums.push([0.25, 0.36, 'snare'], [0.75, 0.6, 'kick']);
   if (bar === 3 && q === 3) drums.push([0.75, 0.46, 'snare']);
 
@@ -232,8 +244,10 @@ export function backingBeat(
     const color = stackUp([bar % 2 ? seventh ?? tones[1] : tones[1]], root)[0];
     const pickup = left === 1 ? nearestPickup(tones, stackUp([pcOf(next.bass ?? next.root)], 31)[0]) : root;
     const pocket = { bar, q, change, last: left === 1, root, fifth, color, pickup };
-    if (groove === 'jazzHop') jazzHop(pattern, pocket);
-    else disco(pattern, pocket);
+    if (groove === 'jazzHop') {
+      const into = window?.beatsIntoChord ?? beat % beatsPerChord;
+      jazzHop(pattern, pocket, into > q);
+    } else disco(pattern, pocket);
   } else {
     // Half-time backbeat with space for the pad to bloom.
     if (q === 0 || (q === 3 && bar % 2)) drums.push([0, q ? 0.54 : 0.83, 'kick']);

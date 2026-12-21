@@ -82,6 +82,14 @@ function instruments(ctx: BaseAudioContext) {
   };
 }
 
+// Use the written length and velocity before tempo, chord roll and voice-count gain.
+export function epArticulation(groove: Groove, length: number, velocity: number) {
+  // The longest disco chop hangs just past the sixteenth.
+  const chop = groove === 'disco' && length <= 0.26;
+  const tineRatio = groove === 'jazzHop' ? 0.14 + 0.42 * velocity ** 2 : groove === 'disco' ? 0.51 : 0.4;
+  return { reedDecay: chop ? 0.42 : 1.55, tineDecay: chop ? 0.14 : 0.23, tineRatio };
+}
+
 /** One independent mix per run. Fade the whole band on Stop, including
  * notes queued ahead of the playhead and the room tail. */
 export class SoloBacking {
@@ -235,11 +243,12 @@ export class SoloBacking {
       const rollTime = groove === 'dreamPop' ? 0.085 : groove === 'disco' ? 0.014 : offset < 0.05 ? 0.042 : 0.019;
       const roll = Math.min(duration * 0.22, rollTime);
       const gain = 0.056 * level * Math.sqrt(4 / notes.length);
+      const articulation = epArticulation(groove, length, level);
       notes.forEach((midi, j) => {
         const pos = j / (notes.length - 1);
         const lag = roll * (offset > 0.5 ? 1 - pos : pos);
         const start = time + offset * seconds + lag;
-        this.key(keys, backingPreset, midi, start, duration - lag, gain, pos - 0.5, groove);
+        this.key(keys, backingPreset, midi, start, duration - lag, gain, pos - 0.5, groove, articulation);
       });
     }
     for (const [offset, level, length, voice] of pattern.picks) {
@@ -293,7 +302,8 @@ export class SoloBacking {
     source.start(time);
   }
 
-  private key(out: AudioNode, preset: PresetId, midi: number, time: number, gate: number, level: number, pan: number, groove: Groove) {
+  private key(out: AudioNode, preset: PresetId, midi: number, time: number, gate: number, level: number,
+    pan: number, groove: Groove, articulation: ReturnType<typeof epArticulation>) {
     const f = midiToFrequency(midi);
     const stereo = this.ctx.createStereoPanner();
     stereo.pan.value = pan * 0.78;
@@ -303,8 +313,9 @@ export class SoloBacking {
     const { ep, tine, pad, organ } = this.waves;
     if (preset === 'ep') {
       // A mellow reed with a slightly stretched tine that dies away first.
-      this.tone(stereo, ep, f, time, gate, level, funk ? 0.005 : 0.023, 1.55, release);
-      this.tone(stereo, tine, f * 2.006, time, gate, level * (funk ? 0.51 : 0.4), funk ? 0.003 : 0.016, 0.23, 0.18);
+      const { reedDecay, tineDecay, tineRatio } = articulation;
+      this.tone(stereo, ep, f, time, gate, level, funk ? 0.005 : 0.023, reedDecay, release);
+      this.tone(stereo, tine, f * 2.006, time, gate, level * tineRatio, funk ? 0.003 : 0.016, tineDecay, 0.18);
     } else if (preset === 'pad') {
       const swell = groove === 'dreamPop' ? 0.32 : funk ? 0.029 : 0.14;
       this.tone(stereo, pad, f * 0.997, time, gate, level * 0.82, swell, 5, release);

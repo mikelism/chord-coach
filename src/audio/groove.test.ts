@@ -7,7 +7,7 @@ import { suggestScale } from '../theory/diatonic';
 import { midiPc, n, pcOf } from '../theory/notes';
 import { BORROWED_PRESETS, DEGREE_PRESETS, parseSoloProgression, progressionChords } from '../theory/progressions';
 import { parseProgression } from '../theory/roman';
-import { chordAtBeat } from './soloBacking';
+import { chordAtBeat, epArticulation } from './soloBacking';
 import { backingBeat, type ChordWindow, type Groove, GROOVES, soloVoicings } from './groove';
 import dreamPopGolden from './dreamPop.golden.json';
 
@@ -246,17 +246,74 @@ describe('four-bar comping', () => {
     expect(beats[15].drums.some(([t, level, d]) => d === 'snare' && t > 0.75 && level < 0.4)).toBe(true);
   });
 
+  it('answers held jazzHop chords on beat two without doubling a written hit', () => {
+    const play = (beat: number, window?: ChordWindow) =>
+      backingBeat(beat, 8, 'jazzHop', chart[0], chart[1], false, window);
+    expect(play(4).keys).toEqual([]);
+    const answer = play(5).keys;
+    expect(answer).toHaveLength(1);
+    const [[offset, level, gate]] = answer;
+    expect(offset).toBeGreaterThan(0);
+    expect(offset + gate).toBeLessThan(play(5).picks[0][0]);
+    expect(level).toBeGreaterThanOrEqual(0.5);
+    expect(level).toBeLessThanOrEqual(0.56);
+    expect(play(13).keys).toEqual(answer);
+    const { window } = chordAtBeat(9, 4, 4, [3, 1, 6, 2]);
+    expect(play(9, window).keys).toEqual(answer);
+    expect(play(5, { beatsIntoChord: 1, beatsLeft: 3 }).keys).toEqual([]);
+    expect(play(5, { beatsIntoChord: 0, beatsLeft: 2 }).keys).toHaveLength(1);
+    expect(play(17, { beatsIntoChord: 3, beatsLeft: 3 }).keys).toEqual([[0.58, 0.57, 0.44]]);
+  });
+
+  it('lets the top voice answer softly on the last jazzHop 4& before the loop', () => {
+    const { picks } = phrase('jazzHop')[15];
+    expect(picks).toHaveLength(1);
+    const [[offset, level, gate, voice]] = picks;
+    expect(voice).toBe(0);
+    expect(offset).toBeGreaterThan(0.55);
+    expect(offset).toBeLessThan(0.6);
+    expect(level).toBeLessThan(0.5);
+    expect(offset + gate).toBeLessThan(1);
+  });
+
   it('locks disco sixteenths to the kick and lifts into the turnaround', () => {
     const beats = phrase('disco');
+    const openBeats = [1, 3, 4, 6, 9, 11, 13, 14];
     beats.forEach(({ drums }, i) => {
       expect(drums.some(([t, , d]) => d === 'kick' && t === 0)).toBe(true);
       if (i % 2) expect(drums.some(([t, , d]) => d === 'snare' && t < 0.03)).toBe(true);
       expect(drums.filter(([, , d]) => d === 'hat' || d === 'open').map(([t, , d]) => [t, d]))
-        .toEqual([[0, 'hat'], [0.25, 'hat'], [0.5, 'open'], [0.75, 'hat']]);
+        .toEqual([[0, 'hat'], [0.25, 'hat'], [0.5, openBeats.includes(i) ? 'open' : 'hat'], [0.75, 'hat']]);
     });
     expect(beats[14].drums.filter(([, , d]) => d === 'kick')).toHaveLength(2);
     expect(beats[0].bass[1][3] - beats[0].bass[0][3]).toBe(12);
     expect(beats.flatMap(({ keys }) => keys.map(([t]) => t))).toEqual(expect.arrayContaining([0.25, 0.5, 0.75]));
+  });
+});
+
+describe('electric piano articulation', () => {
+  it('shortens the disco chops while keeping the full downbeat envelope', () => {
+    for (let beat = 0; beat < 16; beat++) {
+      const { keys } = backingBeat(beat, 4, 'disco', chart[0], chart[1]);
+      for (const [offset, velocity, length] of keys) {
+        const anchor = offset < 0.05;
+        expect(epArticulation('disco', length, velocity)).toEqual({
+          reedDecay: anchor ? 1.55 : 0.42, tineDecay: anchor ? 0.23 : 0.14, tineRatio: 0.51,
+        });
+      }
+    }
+  });
+
+  it('brightens the jazzHop tine with velocity without shortening the reed', () => {
+    const soft = epArticulation('jazzHop', 0.2, 0.53);
+    const medium = epArticulation('jazzHop', 0.2, 0.7);
+    const accent = epArticulation('jazzHop', 0.2, 0.91);
+    expect(soft.reedDecay).toBe(1.55);
+    expect(soft.tineDecay).toBe(0.23);
+    expect(soft.tineRatio).toBeLessThan(medium.tineRatio);
+    expect(medium.tineRatio).toBeLessThan(accent.tineRatio);
+    expect(soft.tineRatio).toBeLessThan(0.4);
+    expect(accent.tineRatio).toBeGreaterThan(0.4);
   });
 });
 
